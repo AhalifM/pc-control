@@ -1,0 +1,220 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// injector is the part that differs per operating system.
+type injector interface {
+	Move(dx, dy int) error
+	Wheel(dx, dy int) error // 120 is one notch; positive is right / up
+	Button(name string, down bool) error
+	Key(name string, down bool) error
+	Text(s string) error
+}
+
+var errUnknownKey = errors.New("unknown key")
+
+const maxText = 20000
+
+// session is one connected phone.
+type session struct {
+	srv  *server
+	conn *websocket.Conn
+
+	writeMu sync.Mutex
+	warned  time.Time
+
+	// What this phone is holding down, so a dropped connection can let go.
+	keys    map[string]bool
+	buttons map[string][]string // button -> modifiers pressed with it
+}
+
+func (c *session) send(v any) {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	c.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	c.conn.WriteJSON(v)
+}
+
+func (c *session) reject() {
+	c.conn.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(closeBadKey, "pair again"), time.Now().Add(time.Second))
+	c.conn.Close()
+}
+
+func (c *session) note(msg string) { c.send(map[string]string{"type": "note", "text": msg}) }
+
+func (c *session) releaseAll() {
+	c.srv.inputMu.Lock()
+	defer c.srv.inputMu.Unlock()
+	for b := range c.buttons {
+		c.buttonUp(b)
+	}
+	for k := range c.keys {
+		c.srv.inj.Key(k, false)
+	}
+}
+
+// handle runs one message: a JSON array whose first item names the command.
+func (c *session) handle(data []byte) {
+	var m []json.RawMessage
+	if json.Unmarshal(data, &m) != nil || len(m) == 0 {
+		return
+	}
+	str := func(i int) (s string) {
+		if i < len(m) {
+			json.Unmarshal(m[i], &s)
+		}
+		return
+	}
+	num := func(i int) int {
+		var f float64
+		if i < len(m) {
+			json.Unmarshal(m[i], &f)
+		}
+		return int(max(-20000, min(20000, f)))
+	}
+	mods := func(i int) (out []string) {
+		var in []string
+		if i < len(m) {
+			json.Unmarshal(m[i], &in)
+		}
+		for _, k := range in {
+			if k == "ctrl" || k == "shift" || k == "alt" || k == "win" {
+				out = append(out, k)
+			}
+		}
+		return
+	}
+
+	cmd := str(0)
+	switch cmd {
+	case "p":
+		c.send([]any{"p", num(1)})
+		return
+	case "a":
+		c.action(str(1), str(2))
+		return
+	}
+
+	c.srv.inputMu.Lock()
+	inj := c.srv.inj
+	var err error
+	switch cmd {
+	case "m":
+		err = inj.Move(num(1), num(2))
+	case "s":
+		err = inj.Wheel(num(1), num(2))
+	case "z":
+		err = c.with([]string{"ctrl"}, func() error { return inj.Wheel(0, num(1)) })
+	case "d":
+		err = c.buttonDown(str(1), mods(2))
+	case "u":
+		err = c.buttonUp(str(1))
+	case "k":
+		err = c.with(mods(2), func() error {
+			if err := inj.Key(str(1), true); err != nil {
+				return err
+			}
+			return inj.Key(str(1), false)
+		})
+	case "kd":
+		if err = inj.Key(str(1), true); err == nil {
+			c.keys[str(1)] = true
+		}
+	case "ku":
+		delete(c.keys, str(1))
+		err = inj.Key(str(1), false)
+	case "b":
+		for i := 0; i < min(num(1), 500) && err == nil; i++ {
+			inj.Key("backspace", true)
+			err = inj.Key("backspace", false)
+		}
+	case "t":
+		if s := str(1); len(s) <= maxText*4 {
+			err = inj.Text(s)
+		}
+	}
+	c.srv.inputMu.Unlock()
+
+	if err != nil && !errors.Is(err, errUnknownKey) && time.Since(c.warned) > 5*time.Second {
+		c.warned = time.Now()
+		c.note("Windows is blocking input. The PC may be locked or showing an admin prompt.")
+	}
+}
+
+// with holds modifiers around fn, always letting go. A modifier the phone is
+// already holding stays held.
+func (c *session) with(mods []string, fn func() error) error {
+	for _, k := range mods {
+		if !c.keys[k] {
+			c.srv.inj.Key(k, true)
+		}
+	}
+	err := fn()
+	for i := len(mods) - 1; i >= 0; i-- {
+		if !c.keys[mods[i]] {
+			c.srv.inj.Key(mods[i], false)
+		}
+	}
+	return err
+}
+
+func (c *session) buttonDown(b string, mods []string) error {
+	if _, held := c.buttons[b]; held {
+		return nil
+	}
+	for _, k := range mods {
+		c.srv.inj.Key(k, true)
+	}
+	c.buttons[b] = mods
+	return c.srv.inj.Button(b, true)
+}
+
+func (c *session) buttonUp(b string) error {
+	mods, held := c.buttons[b]
+	if !held {
+		return nil
+	}
+	delete(c.buttons, b)
+	err := c.srv.inj.Button(b, false)
+	for i := len(mods) - 1; i >= 0; i-- {
+		c.srv.inj.Key(mods[i], false)
+	}
+	return err
+}
+
+func (c *session) action(name, arg string) {
+	var err error
+	switch name {
+	case "clip-get":
+		var text string
+		if text, err = clipboardGet(); err == nil {
+			c.send(map[string]string{"type": "clip", "text": text})
+		}
+	case "clip-set":
+		if err = clipboardSet(arg); err == nil {
+			c.note("Copied to the PC clipboard")
+		}
+	case "open":
+		var u string
+		if u, err = webURL(arg); err == nil {
+			if err = openURL(u); err == nil {
+				c.note("Opened on the PC")
+			}
+		}
+	case "lock", "sleep", "screen-off", "restart", "shutdown", "cancel-shutdown":
+		err = power(name)
+	default:
+		return
+	}
+	if err != nil {
+		c.note(err.Error())
+	}
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PhonePad: pair a phone</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--chassis:#d3d6d8;--pad:#eceeef;--edge:#b9bec2;--text:#1d2023;--dim:#50565b;--cap:#25282b;--led:#1f9d50}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--chassis:#36393d;--pad:#42464b;--edge:#54595f;--text:#f1f2f3;--dim:#b3b9be;--cap:#17191b;--led:#5fe08a}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{min-height:100vh;background:var(--chassis);color:var(--text);font:16px/1.5 system-ui,"Segoe UI",sans-serif;display:grid;place-items:center;padding:32px 20px}
+main{width:100%;max-width:880px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:44px;align-items:start}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr);gap:28px}}
+#qr{width:100%;aspect-ratio:1;border-radius:16px;background:#fff;display:block;border:1px solid var(--edge)}
+h1{font-size:32px;line-height:1.15;letter-spacing:-.01em;margin-bottom:10px;text-wrap:balance}
+p{max-width:52ch}
+.dim{color:var(--dim)}
+#state{display:flex;align-items:center;gap:10px;margin:20px 0;padding:12px 14px;background:var(--pad);border:1px solid var(--edge);border-radius:10px}
+#state i{width:9px;height:9px;border-radius:50%;background:var(--edge);flex:none}
+#state.on i{background:var(--led)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-items:baseline;margin:20px 0}
+dt{color:var(--dim)} dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#pin{font-size:22px;font-weight:600;letter-spacing:.12em}
+select,button{font:inherit;color:inherit}
+select{width:100%;margin-top:10px;padding:8px;border-radius:8px;border:1px solid var(--edge);background:var(--pad)}
+button{background:var(--cap);color:#f6f7f7;border:0;border-radius:8px;padding:9px 15px;cursor:pointer}
+button:hover{filter:brightness(1.25)}
+:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+label{display:flex;gap:10px;align-items:center}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--led)}
+details{margin-top:20px;border-top:1px solid var(--edge);padding-top:16px}
+summary{cursor:pointer;font-weight:600}
+details ul{padding-left:20px;margin:10px 0 14px;display:grid;gap:6px}
+.row{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;margin-top:20px}
+#msg{min-height:1.5em;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <img id="qr" alt="QR code that opens the remote on your phone">
+    <select id="host" aria-label="Network address" hidden></select>
+  </div>
+  <div>
+    <h1>Scan this with your phone's camera</h1>
+    <p class="dim">Your phone has to be on the same Wi-Fi as this PC. Then add the page to your home screen, and it opens like an app without scanning again.</p>
+    <div id="state" role="status"><i></i><span>Waiting for a phone</span></div>
+    <dl><dt>Or open</dt><dd id="url"></dd><dt>and enter</dt><dd id="pin"></dd></dl>
+    <div class="row"><label><input type="checkbox" id="auto"> Start with Windows</label><button id="unpair">Unpair all phones</button></div>
+    <details id="help">
+      <summary>The page won't open on my phone</summary>
+      <ul>
+        <li>Windows Firewall may be blocking it. The button below allows devices on your own network to reach PhonePad.</li>
+        <li>Guest Wi-Fi often keeps devices apart. Use the main network.</li>
+        <li>Turn off any VPN on the phone or the PC while pairing.</li>
+      </ul>
+      <button id="fw">Allow in Windows Firewall</button>
+    </details>
+    <p id="msg" role="alert"></p>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+let host = '', key = '', port = 0;
+const post = async (path, data = {}) => {
+  const r = await fetch('/local/' + path, { method: 'POST', headers: { 'X-PhonePad': '1' }, body: new URLSearchParams(data) });
+  if (!r.ok) throw new Error(await r.text());
+};
+const act = (fn, done = '') => async () => { $('#msg').textContent = ''; try { await fn(); $('#msg').textContent = done; } catch (e) { $('#msg').textContent = e.message; } refresh(); };
+function draw() { $('#qr').src = '/local/qr.svg?host=' + encodeURIComponent(host) + '&t=' + Date.now(); $('#url').textContent = `http://${host}:${port}`; }
+async function refresh() {
+  let s;
+  try { s = await (await fetch('/local/state')).json(); } catch { $('#state').className = ''; $('#state span').textContent = 'PhonePad has stopped. Start it again to use your phone.'; return; }
+  port = s.port; $('#pin').textContent = s.pin.slice(0, 3) + ' ' + s.pin.slice(3); $('#auto').checked = s.autostart;
+  const list = s.addresses, now = JSON.stringify(list);
+  if (now !== key) {
+    key = now;
+    if (!list.some(a => a.host === host)) host = list[0] ? list[0].host : '';
+    $('#host').replaceChildren(...list.map(a => new Option(a.label, a.host, false, a.host === host)));
+    $('#host').hidden = list.length < 2; draw();
+  }
+  const n = s.phones.length;
+  $('#state').className = n ? 'on' : '';
+  $('#state span').textContent = !n ? 'Waiting for a phone' : (n === 1 ? s.phones[0] + ' connected.' : n + ' phones connected.') + ' You can close this page.';
+}
+$('#host').onchange = e => { host = e.target.value; draw(); };
+$('#auto').onchange = e => act(() => post('autostart', { on: e.target.checked }))();
+$('#unpair').onclick = act(async () => { await post('unpair'); draw(); }, 'All phones are unpaired. Scan the new code to pair again.');
+$('#fw').onclick = act(() => post('firewall'), 'Done. Try the page on your phone again.');
+refresh(); setInterval(refresh, 1500);
+</script>
+</body>
+</html>
