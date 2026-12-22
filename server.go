@@ -48,11 +48,16 @@ type server struct {
 	clients  map[*session]string
 	links    map[string]*session
 	linkIdle time.Duration
+	apps     map[string]bool // IDs from the last list a phone asked for
+
+	findApps func() ([]app, error)
+	openApp  func(id string) error
 }
 
 func newServer(cfg *config, inj injector) *server {
 	s := &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{},
-		links: map[string]*session{}, linkIdle: phoneIdle}
+		links: map[string]*session{}, linkIdle: phoneIdle,
+		findApps: installedApps, openApp: openApp}
 	s.glide = glider{inj: inj, mu: &s.inputMu, spread: glideSpread}
 	return s
 }

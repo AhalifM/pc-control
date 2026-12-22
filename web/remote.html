@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PhonePad">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#36393d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23474c52'/%3E%3Cstop offset='1' stop-color='%2324272a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='40' fill='url(%23b)'/%3E%3Cg fill='none' stroke='%235fe08a' stroke-width='10' stroke-linecap='round'%3E%3Cpath d='M45 91A34 34 0 0 1 91 45'/%3E%3Cpath d='M26 103A58 58 0 0 1 103 26' opacity='.55'/%3E%3C/g%3E%3Cpath d='M72 72 L143 99 L113 112 L100 143 Z' fill='%23fff' stroke='%23fff' stroke-width='9' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -35,7 +35,7 @@ button{border:0;background:none;touch-action:manipulation;cursor:pointer}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 
 #app{position:fixed;left:0;right:0;top:0;height:100%;display:grid;gap:var(--gap);
-  grid-template:"head" auto "pad" minmax(0,1fr) "click" auto "deck" auto "tabs" auto / minmax(0,1fr);
+  grid-template:"head" auto "pad" minmax(0,1fr) "click" auto "deck" auto "tabs" auto "quick" auto / minmax(0,1fr);
   padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left))}
 
 header{grid-area:head;display:flex;align-items:center;gap:9px;height:44px;padding-left:4px}
@@ -102,8 +102,15 @@ nav{grid-area:tabs;display:grid;grid-template-columns:repeat(5,1fr);height:56px}
 nav button{display:grid;place-items:center;align-content:center;gap:3px;font-size:12px;color:var(--dim);border-radius:10px}
 nav button[aria-expanded=true]{color:var(--text);background:var(--well)}
 
+#quick{grid-area:quick;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);padding-bottom:4px}
+#quick .key{height:50px;font-size:13px;overflow:hidden;touch-action:manipulation}
+#quick .key span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+#quick .key.empty{background:none;border:1.5px dashed var(--pad-edge);color:var(--dim);font-size:13px}
+.typing #quick .key{height:42px;min-height:42px}
+.kb #app,.short #app{padding-bottom:6px}
+
 .typing #deck{height:auto}
-.typing nav,.typing header,.sending #click,.sending header,.sending nav{display:none}
+.typing nav,.typing header,.sending #click,.sending header,.sending nav,.sending #quick{display:none}
 .typing #app,.sending #app{padding-top:max(8px,env(safe-area-inset-top))}
 
 dialog{margin:auto auto 0;width:100%;max-width:520px;max-height:88%;border:0;border-radius:18px 18px 0 0;background:var(--chassis);color:var(--text);padding:20px 18px calc(20px + env(safe-area-inset-bottom));overflow-y:auto}
@@ -111,6 +118,20 @@ dialog::backdrop{background:#0009}
 dialog h1{font-size:19px;margin-bottom:12px;text-wrap:balance}
 dialog .row{display:flex;gap:var(--gap);margin-top:16px}
 dialog .row .key{flex:1;min-height:48px;font-size:15px}
+#edit{margin:calc(8px + env(safe-area-inset-top)) auto auto;width:calc(100% - 16px);max-height:calc(var(--see,100vh) - 16px - env(safe-area-inset-top));border-radius:18px;padding-bottom:18px}
+#edit .kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--well);border-radius:10px;padding:4px;margin-bottom:14px}
+#edit .kinds button{min-height:40px;border-radius:7px;font-size:14px;color:var(--dim)}
+#edit .kinds button[aria-pressed=true]{background:var(--cap);color:var(--cap-text)}
+#edit label.name{display:block;margin-top:14px;font-size:13px;color:var(--dim)}
+#edit label.name input{margin-top:5px;color:var(--text)}
+#apps{height:min(230px,32vh);margin-top:8px;background:var(--well);border-radius:var(--r);overflow-y:auto;overscroll-behavior:contain}
+#apps button{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border-bottom:1px solid var(--chassis)}
+#apps button[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
+#apps p{padding:14px 12px;color:var(--dim)}
+#combo{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);margin-bottom:var(--gap)}
+#combo .key[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
+#edit select{width:100%;height:46px;font-size:16px;color:var(--text);background:var(--well);border:1px solid var(--pad-edge);border-radius:var(--r);padding:0 10px}
+#edit [role=alert]{color:var(--danger);min-height:1.4em;margin-top:8px}
 .key.red{background:#b3261e;color:#fff}
 label.set{display:grid;grid-template-columns:1fr auto;align-items:center;min-height:48px;gap:2px 12px}
 label.set input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--led)}
@@ -135,7 +156,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   .closed #app{grid-template:"head head" 36px "pad pad" minmax(0,1fr) "click tabs" auto / minmax(0,1fr) minmax(0,1fr)}
   nav{height:50px}
   .typing #app{grid-template:"pad deck" minmax(0,1fr) / minmax(0,1fr) minmax(0,1.4fr)}
-  .typing #click{display:none}
+  .typing #click,#quick{display:none}
   #keys{grid-template-rows:36px repeat(4,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -167,6 +188,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
     </section>
   </div>
   <nav></nav>
+  <div id="quick"></div>
 </main>
 
 <div id="toast" role="status" hidden><span></span><button hidden></button></div>
@@ -180,12 +202,25 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <label class="set">Page follows your fingers <input type="checkbox" data-set="natural"></label>
   <label class="set">Tap to click <input type="checkbox" data-set="tap"></label>
   <label class="set" id="buzzrow">Vibrate on tap <input type="checkbox" data-set="buzz"></label>
+  <h2>Your shortcuts</h2>
+  <p style="color:var(--dim)">Hold a shortcut to change it, or pick one here.</p>
+  <div class="grid" id="editlist" style="margin-top:8px"></div>
   <h2>Pointing</h2>
   <p style="color:var(--dim)">Turn on Point, then hold the pad and aim the top of the phone at the screen. Lift your thumb to stop, and hold again to carry on from there. Tap: click. Tap, then hold and aim: drag. Two fingers still scroll.</p>
   <h2>Trackpad gestures</h2>
   <p style="color:var(--dim)">Two-finger tap: right-click. Three-finger tap: middle click. Tap, then hold and slide: drag. Pinch: zoom. Three fingers sideways: switch apps, up: all windows, down: desktop. Four fingers sideways: switch desktops.</p>
   <div class="row"><button class="key" id="forget">Unpair this phone</button><button class="key" id="closeset" autofocus>Done</button></div>
 </dialog>
+
+<dialog id="edit"><h1></h1>
+  <div class="kinds"><button data-kind="app">Open app</button><button data-kind="text">Type text</button><button data-kind="keys">Press keys</button></div>
+  <div data-for="app"><input type="text" id="appfind" placeholder="Search apps on the PC" aria-label="Search apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><div id="apps"></div></div>
+  <div data-for="text"><textarea id="snippet" rows="3" maxlength="1990" placeholder="Text to type on the PC, such as your email address" aria-label="Text to type"></textarea>
+    <label class="set">Press Enter afterwards <input type="checkbox" id="thenenter"></label></div>
+  <div data-for="keys"><div id="combo"></div><select id="combokey" aria-label="Key"></select></div>
+  <label class="name">Name on the button<input type="text" id="label" maxlength="24" autocomplete="off"></label>
+  <div role="alert"></div>
+  <div class="row"><button class="key danger" id="clearslot">Remove</button><button class="key" id="noedit">Cancel</button><button class="key" id="saveslot">Save</button></div></dialog>
 
 <dialog id="confirm"><h1></h1><p style="color:var(--dim)">Unsaved work on the PC could be lost.</p>
   <div class="row"><button class="key" id="no">Cancel</button><button class="key red" id="yes"></button></div></dialog>
@@ -292,10 +327,13 @@ function connect() {
     if (m.type === 'hello') {
       clearTimeout(giveUp); tries = 0; lastPong = performance.now(); met = true;
       pcWidth = m.width || 1920; if (SECURE) store.set('byRequest', byRequest);
+      if (m.shortcuts) showQuick(m.shortcuts);
       $('#pc').textContent = m.name; document.title = m.name; store.set('alt', m.alt);
       setLive(true, 'Connected'); hideToast('down'); ping();
-    } else if (m.type === 'note') toast(m.text);
+    } else if (m.type === 'note') { if ($('#edit').open) $('#edit [role=alert]').textContent = m.text; else toast(m.text); }
     else if (m.type === 'clip') gotClip(m.text);
+    else if (m.type === 'apps') { apps = m.list; showApps(); }
+    else if (m.type === 'shortcuts') { showQuick(m.list); $('#edit').close(); toast('Saved. Hold a shortcut to change it.'); }
   };
   sock.onclose = e => {
     clearTimeout(giveUp);
@@ -722,9 +760,104 @@ show(store.get('tab', ''));
 // Fit above the phone keyboard; iOS shrinks only the visual viewport.
 const vv = window.visualViewport;
 if (vv) {
-  const fit = () => { const a = $('#app'); a.style.height = vv.height + 'px'; a.style.top = vv.offsetTop + 'px'; };
+  const inset = el('div'); inset.style.cssText = 'position:fixed;top:0;width:0;height:env(safe-area-inset-top);visibility:hidden'; body.append(inset);
+  const fit = () => {
+    body.classList.toggle('kb', innerHeight - vv.height > 140);
+    // Added to the home screen with a see-through status bar, the page starts
+    // under that bar but is still shortened by it. iOS draws nothing in the
+    // strip this leaves at the bottom, which already clears the home indicator.
+    body.classList.toggle('short', !!navigator.standalone && inset.offsetHeight > 0 && matchMedia('(orientation:portrait)').matches && screen.height - innerHeight >= inset.offsetHeight - 2);
+    const a = $('#app'); a.style.height = vv.height + 'px'; a.style.top = vv.offsetTop + 'px';
+    document.documentElement.style.setProperty('--see', vv.height + 'px');
+  };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 }
+
+// ---- Your own shortcuts, kept on the PC ----
+let quick = [], apps = null, slot = 0, kind = 'app', pickedApp = '';
+const pickedMods = new Set();
+function showQuick(list) {
+  quick = list; store.set('quick', list);
+  $('#quick').replaceChildren(...list.map((s, i) => {
+    const b = el('button', 'key' + (s.kind ? '' : ' empty')); b.append(el('span', '', s.kind ? s.label : '+ Add'));
+    if (!s.kind) b.setAttribute('aria-label', 'Add shortcut ' + (i + 1));
+    let hold = 0, held = false;
+    const stop = () => clearTimeout(hold);
+    b.addEventListener('pointerdown', () => { held = false; stop(); hold = setTimeout(() => { held = true; buzz(20); edit(i); }, 550); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+    b.onclick = () => { stop(); if (held) { held = false; return; } buzz(); s.kind ? runQuick(i) : edit(i); };
+    return b;
+  }));
+  $('#editlist').replaceChildren(...list.map((s, i) => { const b = el('button', 'key', s.kind ? s.label : 'Empty'); b.onclick = () => { $('#settings').close(); edit(i); }; return b; }));
+}
+function runQuick(i) {
+  const s = quick[i];
+  if (!live) return toast('Not connected to the PC.');
+  if (s.kind === 'app') { send('a', 'shortcut-open', String(i)); toast('Opening ' + s.label); return; }
+  if (s.kind === 'text') send('t', s.value); else press(s.value);
+  resetLive();
+}
+
+const COMBO_KEYS = [['Letters', [...'abcdefghijklmnopqrstuvwxyz'].map(c => [c.toUpperCase(), c])], ['Numbers', [...'1234567890'].map(c => [c, c])],
+  ['Keys', [['Enter', 'enter'], ['Esc', 'esc'], ['Tab', 'tab'], ['Space', 'space'], ['Backspace', 'backspace'], ['Delete', 'delete'], ['Insert', 'insert'], ['Home', 'home'], ['End', 'end'], ['Page up', 'pageup'], ['Page down', 'pagedown'],
+    ['Up', 'up'], ['Down', 'down'], ['Left', 'left'], ['Right', 'right'], ['Print Screen', 'printscreen'], ['Windows key', 'win']]],
+  ['Function', Array.from({ length: 12 }, (_, i) => ['F' + (i + 1), 'f' + (i + 1)])], ['Symbols', [...",./;'[]-=`"].map(c => [c, c])]];
+$('#combokey').append(...COMBO_KEYS.map(([name, list]) => { const g = el('optgroup'); g.label = name; g.append(...list.map(([t, v]) => { const o = el('option', '', t); o.value = v; return o; })); return g; }));
+$('#combo').append(...[['ctrl', 'Ctrl'], ['shift', 'Shift'], ['alt', 'Alt'], ['win', 'Win']].map(([m, t]) => { const b = el('button', 'key', t); b.dataset.m = m; b.onclick = () => { pickedMods.has(m) ? pickedMods.delete(m) : pickedMods.add(m); showCombo(); }; return b; }));
+const comboName = () => [...$$('#combo .key').filter(b => pickedMods.has(b.dataset.m)).map(b => b.textContent), $('#combokey').selectedOptions[0].textContent].join('+');
+function showCombo() { for (const b of $$('#combo .key')) b.setAttribute('aria-pressed', pickedMods.has(b.dataset.m)); $('#label').placeholder = comboName(); }
+$('#combokey').onchange = showCombo;
+
+function setKind(k) {
+  kind = k;
+  for (const b of $$('#edit .kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === k);
+  for (const d of $$('#edit [data-for]')) d.hidden = d.dataset.for !== k;
+  $('#label').placeholder = k === 'text' ? 'My email' : k === 'app' ? "The app's name" : '';
+  if (k === 'keys') showCombo();
+  if (k === 'app') { showApps(); if (!send('a', 'apps') && !apps) $('#apps').replaceChildren(el('p', '', 'Not connected to the PC.')); }
+}
+for (const b of $$('#edit .kinds button')) b.onclick = () => setKind(b.dataset.kind);
+function showApps() {
+  const box = $('#apps'), want = $('#appfind').value.trim().toLowerCase();
+  if (!apps) return box.replaceChildren(el('p', '', 'Getting the list from the PC…'));
+  const hits = apps.filter(a => a.name.toLowerCase().includes(want));
+  box.replaceChildren(...hits.map(a => {
+    const b = el('button', '', a.name); b.setAttribute('aria-pressed', a.id === pickedApp);
+    b.onclick = () => {
+      const old = apps.find(x => x.id === pickedApp), name = $('#label');
+      if (!name.value || (old && name.value === old.name.slice(0, 24))) name.value = a.name.slice(0, 24);
+      pickedApp = a.id; for (const o of box.children) o.setAttribute('aria-pressed', o === b);
+    };
+    return b;
+  }));
+  if (!hits.length) box.append(el('p', '', apps.length ? 'No app by that name.' : 'No apps found.'));
+}
+$('#appfind').oninput = showApps;
+function edit(i) {
+  slot = i; const s = quick[i] || {};
+  $('#edit h1').textContent = (s.kind ? 'Change shortcut ' : 'New shortcut ') + (i + 1);
+  $('#edit [role=alert]').textContent = ''; $('#appfind').value = ''; $('#label').value = s.label || '';
+  pickedApp = s.kind === 'app' ? s.value : '';
+  const text = s.kind === 'text' ? s.value : ''; $('#thenenter').checked = text.endsWith('\n'); $('#snippet').value = text.replace(/\n$/, '');
+  pickedMods.clear(); $('#combokey').value = 'a';
+  if (s.kind === 'keys') { const p = s.value.split('+'); $('#combokey').value = p.pop(); p.forEach(m => pickedMods.add(m)); }
+  $('#clearslot').hidden = !s.kind;
+  setKind(s.kind || 'app');
+  if (document.activeElement) document.activeElement.blur();
+  if (!$('#edit').open) $('#edit').showModal();
+}
+$('#noedit').onclick = () => $('#edit').close();
+const saveSlot = v => { if (!send('a', 'shortcut-set', JSON.stringify({ slot, ...v }))) $('#edit [role=alert]').textContent = 'Not connected to the PC.'; };
+$('#clearslot').onclick = () => saveSlot({ kind: '' });
+$('#saveslot').onclick = () => {
+  const bad = t => { $('#edit [role=alert]').textContent = t; };
+  let label = $('#label').value.trim(), value = '';
+  if (kind === 'app') { value = pickedApp; if (!value) return bad('Pick an app from the list.'); if (!label) label = ((apps || []).find(a => a.id === value) || { name: 'App' }).name.slice(0, 24); }
+  if (kind === 'text') { value = $('#snippet').value; if (!value) return bad('Write the text to type.'); if ($('#thenenter').checked) value += '\n'; if (!label) label = $('#snippet').value.trim().slice(0, 24) || 'Text'; }
+  if (kind === 'keys') { value = [...pickedMods, $('#combokey').value].join('+'); if (!label) label = comboName().slice(0, 24); }
+  saveSlot({ kind, label, value });
+};
+showQuick(store.get('quick', Array.from({ length: 4 }, () => ({ kind: '' }))));
 
 // ---- Send text, clipboard, power ----
 const clip = $('#clip');
@@ -765,7 +898,8 @@ $('#gear').innerHTML = icon('gear');
 $('#gear').onclick = () => $('#settings').showModal();
 $('#closeset').onclick = () => $('#settings').close();
 $('#buzzrow').hidden = !navigator.vibrate;
-for (const d of $$('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+// Not the editor: lifting the finger that held a shortcut would close it.
+for (const d of $$('dialog:not(#edit)')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 for (const i of $$('[data-set]')) {
   const k = i.dataset.set, box = i.type === 'checkbox', out = i.parentElement.querySelector('output');
   const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; };

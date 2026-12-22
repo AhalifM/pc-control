@@ -30,6 +30,10 @@ Tap **Point** at the top of the phone page to use the phone like a laser pointer
 
 Phones only share their motion sensors with HTTPS pages, so the first time, PhonePad moves to its secure page and the phone warns that the certificate isn't from a known company: your PC made it. Accept it, then add that page to the home screen in place of the old one. Some phones ask again after a while.
 
+## Your shortcuts
+
+The four buttons at the bottom are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.
+
 ## Good to know
 
 - **Programs running as administrator** ignore PhonePad unless PhonePad is also run as administrator. The Windows lock screen and admin prompts can't be controlled.

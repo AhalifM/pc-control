@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +25,7 @@ var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	powrprof = windows.NewLazySystemDLL("powrprof.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
 
 	pSendInput        = user32.NewProc("SendInput")
 	pGetCursorPos     = user32.NewProc("GetCursorPos")
@@ -41,6 +46,7 @@ var (
 	pGlobalSize       = kernel32.NewProc("GlobalSize")
 	pRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 	pSetSuspendState  = powrprof.NewProc("SetSuspendState")
+	pShellExecuteEx   = shell32.NewProc("ShellExecuteExW")
 )
 
 // ---- Input ----
@@ -310,6 +316,57 @@ func clipboardSet(s string) error {
 
 func openURL(u string) error {
 	return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(u), nil, nil, windows.SW_SHOWNORMAL)
+}
+
+// installedApps lists what the Start menu can open, Store apps included.
+func installedApps() ([]app, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, system32(`WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-Command",
+		"[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-StartApps | Select-Object Name, AppID)")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var found []struct{ Name, AppID string }
+	if err := json.Unmarshal(bytes.TrimPrefix(out, []byte("\xef\xbb\xbf")), &found); err != nil {
+		return nil, err
+	}
+	list := []app{}
+	for _, f := range found {
+		if f.AppID != "" && !strings.Contains(strings.ToLower(f.Name), "uninstall") {
+			list = append(list, app{ID: f.AppID, Name: f.Name})
+		}
+	}
+	sort.Slice(list, func(a, b int) bool { return strings.ToLower(list[a].Name) < strings.ToLower(list[b].Name) })
+	return list, nil
+}
+
+// openApp starts an app, or brings it forward if it only runs once.
+func openApp(id string) error {
+	runtime.LockOSThread() // the shell needs COM, which belongs to a thread
+	defer runtime.UnlockOSThread()
+	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE) == nil {
+		defer windows.CoUninitialize()
+	}
+	// Unlike openURL, this never shows an error box that would wait for a click.
+	in := struct {
+		size, mask              uint32
+		hwnd                    uintptr
+		verb, file, params, dir *uint16
+		show                    int32
+		inst, idList            uintptr
+		class                   *uint16
+		classKey                uintptr
+		hotKey                  uint32
+		icon, process           uintptr
+	}{mask: 0x100 | 0x400, file: windows.StringToUTF16Ptr(`shell:AppsFolder\` + id), show: windows.SW_SHOWNORMAL} // NOASYNC, NO_UI
+	in.size = uint32(unsafe.Sizeof(in))
+	if ok, _, err := pShellExecuteEx.Call(uintptr(unsafe.Pointer(&in))); ok == 0 {
+		return fmt.Errorf("ShellExecuteEx: %w", err)
+	}
+	return nil
 }
 
 func system32(exe string) string {

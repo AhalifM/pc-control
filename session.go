@@ -69,7 +69,8 @@ func (c *session) takeOutbox() []any {
 func (c *session) hello() {
 	name, _ := os.Hostname()
 	c.send(map[string]any{"type": "hello", "name": name, "width": c.srv.inj.Width(),
-		"alt": fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
+		"shortcuts": c.srv.cfg.shortcuts(),
+		"alt":       fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
 }
 
 func (c *session) reject() {
@@ -244,6 +245,26 @@ func (c *session) action(name, arg string) {
 				c.note("Opened on the PC")
 			}
 		}
+	case "apps":
+		// Windows takes a second or two, which must not hold up the cursor.
+		go func() {
+			list, err := c.srv.listApps()
+			if err != nil {
+				c.note("Couldn't list the apps on the PC. Try again.")
+				list = []app{}
+			}
+			c.send(map[string]any{"type": "apps", "list": list})
+		}()
+	case "shortcut-set":
+		if err = c.srv.setShortcut(arg); err == nil {
+			c.send(map[string]any{"type": "shortcuts", "list": c.srv.cfg.shortcuts()})
+		}
+	case "shortcut-open":
+		go func() { // a slow app must not hold up the cursor either
+			if err := c.srv.openShortcut(arg); err != nil {
+				c.note(err.Error())
+			}
+		}()
 	case "lock", "sleep", "screen-off", "restart", "shutdown", "cancel-shutdown":
 		err = power(name)
 	default:

@@ -29,6 +29,8 @@ type config struct {
 	Token string `json:"token"`
 	Port  int    `json:"port"`
 
+	Shortcuts [shortcutSlots]shortcut `json:"shortcuts"`
+
 	mu   sync.Mutex
 	path string
 }
