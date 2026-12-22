@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -128,7 +127,7 @@ func (winInjector) Button(name string, down bool) error {
 
 var vkeys = map[string]uint16{
 	"backspace": 0x08, "tab": 0x09, "enter": 0x0D, "shift": 0x10, "ctrl": 0x11, "alt": 0x12,
-	"capslock": 0x14, "esc": 0x1B, "space": 0x20, "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
+	"pause": 0x13, "capslock": 0x14, "esc": 0x1B, "space": 0x20, "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
 	"f5": 0x74, "f6": 0x75, "f7": 0x76, "f8": 0x77, "f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
 }
 
@@ -279,6 +278,12 @@ func clipboardSet(s string) error {
 // ---- System ----
 
 func openURL(u string) error {
+	// Opening shortcuts and Store apps goes through COM, which is set up per thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE) == nil {
+		defer windows.CoUninitialize()
+	}
 	return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(u), nil, nil, windows.SW_SHOWNORMAL)
 }
 
@@ -291,9 +296,7 @@ func system32(exe string) string {
 }
 
 func shutdownCmd(args ...string) error {
-	cmd := exec.Command(system32("shutdown.exe"), args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
+	if err := hidden(exec.Command(system32("shutdown.exe"), args...)).Run(); err != nil {
 		return errors.New("Windows refused the shutdown request.")
 	}
 	return nil

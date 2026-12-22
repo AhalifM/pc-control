@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -18,11 +18,16 @@ import (
 	"rsc.io/qr"
 )
 
-//go:embed web/remote.html
-var remoteHTML []byte
+//go:embed web
+var web embed.FS
 
-//go:embed web/dashboard.html
-var dashboardHTML []byte
+func webFile(name string) []byte {
+	b, err := web.ReadFile("web/" + name)
+	if err != nil {
+		panic(err) // built without its own pages
+	}
+	return b
+}
 
 const (
 	pinTries    = 5
@@ -33,6 +38,8 @@ const (
 type server struct {
 	cfg *config
 	inj injector
+	pc  desktop
+	med *media
 
 	inputMu sync.Mutex // one phone's key combo must not interleave with another's
 
@@ -44,7 +51,9 @@ type server struct {
 }
 
 func newServer(cfg *config, inj injector) *server {
-	return &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{}}
+	s := &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{}}
+	s.med = newMedia(func(m mediaState) { s.broadcast(mediaMessage(m)) })
+	return s
 }
 
 func newPIN() string {
@@ -63,8 +72,17 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, appName) })
 	mux.HandleFunc("POST /api/pair", s.servePair)
 	mux.HandleFunc("GET /ws", s.serveWS)
+	for name, kind := range map[string]string{
+		"remote.css": "text/css", "remote.js": "text/javascript", "theme.css": "text/css", "saira.woff2": "font/woff2",
+	} {
+		body := webFile(name)
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", kind)
+			w.Write(body)
+		})
+	}
 
-	mux.HandleFunc("GET /local", s.local(func(w http.ResponseWriter, _ *http.Request) { page(w, dashboardHTML) }))
+	mux.HandleFunc("GET /local", s.local(func(w http.ResponseWriter, _ *http.Request) { page(w, webFile("dashboard.html")) }))
 	mux.HandleFunc("GET /local/state", s.local(s.serveState))
 	mux.HandleFunc("GET /local/qr.svg", s.local(s.serveQR))
 	mux.HandleFunc("POST /local/autostart", s.local(func(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +145,7 @@ func (s *server) serveRemote(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/local", http.StatusFound)
 		return
 	}
-	page(w, remoteHTML)
+	page(w, webFile("remote.html"))
 }
 
 func (s *server) serveState(w http.ResponseWriter, _ *http.Request) {
@@ -196,6 +214,22 @@ func (s *server) servePair(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, s.cfg.token())
 }
 
+// broadcast sends to every phone without letting a slow one hold up the rest.
+func (s *server) broadcast(v any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		go c.send(v)
+	}
+}
+
+func mediaMessage(m mediaState) any {
+	return struct {
+		Type string `json:"type"`
+		mediaState
+	}{"media", m}
+}
+
 func (s *server) unpairAll() error {
 	err := s.cfg.resetToken()
 	s.mu.Lock()
@@ -256,6 +290,9 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 
 	name, _ := os.Hostname()
 	c.send(map[string]any{"type": "hello", "name": name, "alt": fmt.Sprintf("%s:%d", localName(), s.cfg.Port)})
+	c.send(map[string]any{"type": "favs", "list": s.cfg.favourites()})
+	c.send(mediaMessage(s.med.current()))
+	s.med.ensure()
 	for {
 		// The phone pings every two seconds, so silence means it left. Without
 		// this, a drag could stay held after Wi-Fi drops.

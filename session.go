@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -33,6 +34,10 @@ type session struct {
 	// What this phone is holding down, so a dropped connection can let go.
 	keys    map[string]bool
 	buttons map[string][]string // button -> modifiers pressed with it
+
+	iconMu    sync.Mutex
+	iconsSent map[string]bool
+	busy      [2]atomic.Bool // a windows or apps request is still running
 }
 
 func (c *session) send(v any) {
@@ -100,6 +105,35 @@ func (c *session) handle(data []byte) {
 		return
 	case "a":
 		c.action(str(1), str(2))
+		return
+	case "vol":
+		v := num(1)
+		c.srv.med.send(mediaCommand{Volume: &v})
+		return
+	case "mute":
+		on := num(1) == 1
+		c.srv.med.send(mediaCommand{Mute: &on})
+		return
+	case "favs":
+		var list []favourite
+		if len(m) > 1 && json.Unmarshal(m[1], &list) == nil {
+			c.saveFavourites(list)
+		}
+		return
+	case "wins":
+		c.once(0, c.sendWindows)
+		return
+	case "apps":
+		c.once(1, c.sendApps)
+		return
+	case "focus", "close", "launch":
+		// Off the read loop: a slow app must not freeze the trackpad.
+		id := str(1)
+		go func() {
+			if err := c.desktopAction(cmd, id); err != nil {
+				c.note(err.Error())
+			}
+		}()
 		return
 	}
 
@@ -217,4 +251,98 @@ func (c *session) action(name, arg string) {
 	if err != nil {
 		c.note(err.Error())
 	}
+}
+
+// once runs fn in the background unless the same request is still running.
+func (c *session) once(slot int, fn func()) {
+	if c.busy[slot].CompareAndSwap(false, true) {
+		go func() {
+			defer c.busy[slot].Store(false)
+			fn()
+		}()
+	}
+}
+
+func (c *session) sendWindows() {
+	list := c.srv.pc.windows()
+	c.send(map[string]any{"type": "windows", "list": list})
+	var sources []string
+	for _, w := range list {
+		sources = append(sources, w.iconSource)
+	}
+	c.sendIcons(sources)
+}
+
+func (c *session) sendApps() {
+	apps := c.srv.pc.installed()
+	c.send(map[string]any{"type": "apps", "list": apps})
+	// Favourites first: they are what is on screen.
+	var sources []string
+	for _, f := range c.srv.cfg.favourites() {
+		sources = append(sources, f.App)
+	}
+	for _, a := range apps {
+		sources = append(sources, a.ID)
+	}
+	c.sendIcons(sources)
+}
+
+// sendIcons sends each picture to a phone once, a few at a time.
+func (c *session) sendIcons(sources []string) {
+	c.iconMu.Lock()
+	defer c.iconMu.Unlock()
+	if c.iconsSent == nil {
+		c.iconsSent = map[string]bool{}
+	}
+	batch := map[string]string{}
+	flush := func() {
+		if len(batch) > 0 {
+			c.send(map[string]any{"type": "icons", "icons": batch})
+			batch = map[string]string{}
+		}
+	}
+	for _, src := range sources {
+		if src == "" || c.iconsSent[src] {
+			continue
+		}
+		c.iconsSent[src] = true
+		if data := c.srv.pc.icon(src); data != "" {
+			batch[iconKey(src)] = data
+		}
+		if len(batch) >= 12 {
+			flush()
+		}
+	}
+	flush()
+}
+
+func (c *session) desktopAction(cmd, id string) error {
+	switch cmd {
+	case "focus":
+		return focusWindow(id)
+	case "close":
+		return closeWindow(id)
+	}
+	// Only things already offered to the phone can be started.
+	for _, f := range c.srv.cfg.favourites() {
+		if f.App != "" && f.App == id {
+			return launchApp(id)
+		}
+	}
+	if !c.srv.pc.known(id) {
+		return errors.New("That app isn't on this PC any more.")
+	}
+	return launchApp(id)
+}
+
+func (c *session) saveFavourites(list []favourite) {
+	clean, err := cleanFavourites(list, c.srv.pc.known, c.srv.cfg.favourites())
+	if err == nil {
+		err = c.srv.cfg.setFavourites(clean)
+	}
+	if err != nil {
+		c.note(err.Error())
+	}
+	// Also after an error, so the phone shows what is really saved.
+	c.srv.broadcast(map[string]any{"type": "favs", "list": c.srv.cfg.favourites()})
 }

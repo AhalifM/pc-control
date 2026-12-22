@@ -24,6 +24,14 @@ PhonePad sits in the system tray. Right-click the icon to show the code again, s
 
 The strip on the right scrolls with one finger. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
 
+## Pages
+
+- **Trackpad:** the lit button between Left and Right opens the phone's keyboard for live typing.
+- **Keys:** shortcuts, or a keyboard with arrows, modifiers and F-keys.
+- **Apps:** favourites (apps and websites), every open window, and all installed apps. Tap a window to switch to it; tap its × twice to close it.
+- **Media:** what's playing, a volume slider, and video and slideshow buttons. Song titles need Windows 10 version 1809 or later and an app that reports them.
+- **More:** send text and links, share the clipboard, and power.
+
 ## Good to know
 
 - **Programs running as administrator** ignore PhonePad unless PhonePad is also run as administrator. The Windows lock screen and admin prompts can't be controlled.
@@ -32,4 +40,4 @@ The strip on the right scrolls with one finger. Ctrl, Shift, Alt and Win apply t
 
 ## Build
 
-With Go installed, run `./build.sh` (any OS) to make `dist/PhonePad.exe`, and `go test ./...` for the tests. The phone page is `web/remote.html`; shortcuts are the `SHORTCUTS` list in it.
+With Go installed, run `./build.sh` (any OS) to make `dist/PhonePad.exe`, and `go test ./...` for the tests. The phone page is `web/remote.html`, `.css` and `.js`; shortcuts are the `SHORTCUTS` list in `remote.js`. The Saira font is under the SIL Open Font License (`web/saira-LICENSE.txt`).
