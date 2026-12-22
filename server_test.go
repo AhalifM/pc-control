@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,6 +28,8 @@ func (f *fakeInput) add(format string, a ...any) error {
 	return nil
 }
 func (f *fakeInput) Move(x, y int) error           { return f.add("move %d %d", x, y) }
+func (f *fakeInput) Glide(x, y int) error          { return f.add("glide %d %d", x, y) }
+func (f *fakeInput) Width() int                    { return 1920 }
 func (f *fakeInput) Wheel(x, y int) error          { return f.add("wheel %d %d", x, y) }
 func (f *fakeInput) Button(b string, d bool) error { return f.add("%s %v", b, d) }
 func (f *fakeInput) Key(k string, d bool) error    { return f.add("%s %v", k, d) }
@@ -55,6 +58,7 @@ func start(t *testing.T) (*server, *fakeInput, *httptest.Server) {
 	}
 	in := &fakeInput{}
 	s := newServer(cfg, in)
+	s.glide.spread = 0 // each move at once, so tests can name it
 	ts := httptest.NewServer(s.handler())
 	t.Cleanup(ts.Close)
 	return s, in, ts
@@ -200,5 +204,21 @@ func TestOnlyWebLinksOpen(t *testing.T) {
 		if _, err := webURL(in); (err == nil) != ok {
 			t.Errorf("%q: %v", in, err)
 		}
+	}
+}
+
+func TestHomeScreenIcon(t *testing.T) {
+	_, _, ts := start(t)
+	if !strings.Contains(string(remoteHTML), `rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"`) {
+		t.Fatal("the phone page does not name the icon")
+	}
+	res, err := http.Get(ts.URL + "/apple-touch-icon.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	c, err := png.DecodeConfig(res.Body)
+	if err != nil || c.Width != 180 || c.Height != 180 || res.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("%+v %v %s", c, err, res.Header.Get("Content-Type"))
 	}
 }

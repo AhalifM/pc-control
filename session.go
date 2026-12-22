@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -11,7 +13,9 @@ import (
 
 // injector is the part that differs per operating system.
 type injector interface {
-	Move(dx, dy int) error
+	Move(dx, dy int) error  // like a mouse, with the PC's own acceleration
+	Glide(dx, dy int) error // exact pixels, so aiming back returns to the same spot
+	Width() int             // of the main screen, in the same pixels
 	Wheel(dx, dy int) error // 120 is one notch; positive is right / up
 	Button(name string, down bool) error
 	Key(name string, down bool) error
@@ -25,10 +29,15 @@ const maxText = 20000
 // session is one connected phone.
 type session struct {
 	srv  *server
-	conn *websocket.Conn
+	conn *websocket.Conn // nil for a link
 
 	writeMu sync.Mutex
 	warned  time.Time
+	outbox  []any // a link's replies, waiting for its next response
+
+	linkMu sync.Mutex // one batch at a time
+	ended  bool
+	idle   *time.Timer
 
 	// What this phone is holding down, so a dropped connection can let go.
 	keys    map[string]bool
@@ -38,8 +47,29 @@ type session struct {
 func (c *session) send(v any) {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	if c.conn == nil {
+		c.outbox = append(c.outbox, v)
+		return
+	}
 	c.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 	c.conn.WriteJSON(v)
+}
+
+func (c *session) takeOutbox() []any {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	out := c.outbox
+	c.outbox = nil
+	if out == nil {
+		out = []any{}
+	}
+	return out
+}
+
+func (c *session) hello() {
+	name, _ := os.Hostname()
+	c.send(map[string]any{"type": "hello", "name": name, "width": c.srv.inj.Width(),
+		"alt": fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
 }
 
 func (c *session) reject() {
@@ -106,9 +136,14 @@ func (c *session) handle(data []byte) {
 	c.srv.inputMu.Lock()
 	inj := c.srv.inj
 	var err error
+	if cmd != "g" {
+		c.srv.glide.flush()
+	}
 	switch cmd {
 	case "m":
 		err = inj.Move(num(1), num(2))
+	case "g":
+		err = c.srv.glide.add(num(1), num(2))
 	case "s":
 		err = inj.Wheel(num(1), num(2))
 	case "z":

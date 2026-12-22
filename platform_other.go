@@ -15,6 +15,8 @@ type logInjector struct{}
 func newInjector() injector { return logInjector{} }
 
 func (logInjector) Move(dx, dy int) error         { fmt.Println("move", dx, dy); return nil }
+func (logInjector) Glide(dx, dy int) error        { fmt.Println("glide", dx, dy); return nil }
+func (logInjector) Width() int                    { return 1920 }
 func (logInjector) Wheel(dx, dy int) error        { fmt.Println("wheel", dx, dy); return nil }
 func (logInjector) Button(b string, d bool) error { fmt.Println("button", b, d); return nil }
 func (logInjector) Key(k string, d bool) error    { fmt.Println("key", k, d); return nil }

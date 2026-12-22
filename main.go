@@ -132,7 +132,7 @@ func run(background bool, cfgPath string) error {
 	}
 
 	errc := make(chan error, 1)
-	go func() { errc <- http.Serve(ln, srv.handler()) }()
+	go func() { errc <- srv.serve(ln) }()
 	return runUI(srv, errc)
 }
 

@@ -21,6 +21,9 @@ import (
 //go:embed web/remote.html
 var remoteHTML []byte
 
+//go:embed web/icon.png
+var iconPNG []byte // made from web/icon.svg; the phone rounds its corners
+
 //go:embed web/dashboard.html
 var dashboardHTML []byte
 
@@ -28,6 +31,7 @@ const (
 	pinTries    = 5
 	pinCooldown = 30 * time.Second
 	closeBadKey = 4001
+	phoneIdle   = 7 * time.Second
 )
 
 type server struct {
@@ -35,16 +39,22 @@ type server struct {
 	inj injector
 
 	inputMu sync.Mutex // one phone's key combo must not interleave with another's
+	glide   glider
 
 	mu       sync.Mutex
 	pin      string
 	pinFails int
 	pinUntil time.Time
 	clients  map[*session]string
+	links    map[string]*session
+	linkIdle time.Duration
 }
 
 func newServer(cfg *config, inj injector) *server {
-	return &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{}}
+	s := &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{},
+		links: map[string]*session{}, linkIdle: phoneIdle}
+	s.glide = glider{inj: inj, mu: &s.inputMu, spread: glideSpread}
+	return s
 }
 
 func newPIN() string {
@@ -60,9 +70,14 @@ func same(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byt
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.serveRemote)
+	mux.HandleFunc("GET /apple-touch-icon.png", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(iconPNG)
+	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, appName) })
 	mux.HandleFunc("POST /api/pair", s.servePair)
 	mux.HandleFunc("GET /ws", s.serveWS)
+	mux.HandleFunc("POST /api/link", s.serveLink)
 
 	mux.HandleFunc("GET /local", s.local(func(w http.ResponseWriter, _ *http.Request) { page(w, dashboardHTML) }))
 	mux.HandleFunc("GET /local/state", s.local(s.serveState))
@@ -199,10 +214,19 @@ func (s *server) servePair(w http.ResponseWriter, r *http.Request) {
 func (s *server) unpairAll() error {
 	err := s.cfg.resetToken()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.pin = newPIN()
+	var links []string
+	for id := range s.links {
+		links = append(links, id)
+	}
 	for c := range s.clients {
-		c.reject()
+		if c.conn != nil {
+			c.reject()
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range links {
+		s.endLink(id)
 	}
 	return err
 }
@@ -254,12 +278,11 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		c.releaseAll()
 	}()
 
-	name, _ := os.Hostname()
-	c.send(map[string]any{"type": "hello", "name": name, "alt": fmt.Sprintf("%s:%d", localName(), s.cfg.Port)})
+	c.hello()
 	for {
 		// The phone pings every two seconds, so silence means it left. Without
 		// this, a drag could stay held after Wi-Fi drops.
-		conn.SetReadDeadline(time.Now().Add(7 * time.Second))
+		conn.SetReadDeadline(time.Now().Add(phoneIdle))
 		_, data, err := conn.ReadMessage()
 		if err != nil {
 			return

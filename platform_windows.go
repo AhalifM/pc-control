@@ -23,6 +23,8 @@ var (
 	powrprof = windows.NewLazySystemDLL("powrprof.dll")
 
 	pSendInput        = user32.NewProc("SendInput")
+	pGetCursorPos     = user32.NewProc("GetCursorPos")
+	pGetSystemMetrics = user32.NewProc("GetSystemMetrics")
 	pVkKeyScan        = user32.NewProc("VkKeyScanW")
 	pMapVirtualKey    = user32.NewProc("MapVirtualKeyW")
 	pLockWorkStation  = user32.NewProc("LockWorkStation")
@@ -50,6 +52,7 @@ const (
 	mouseMove   = 0x0001
 	mouseWheel  = 0x0800
 	mouseHWheel = 0x1000
+	mouseAbs    = 0x8000 | 0x4000 // across every screen
 
 	keyExtended = 0x0001
 	keyUp       = 0x0002
@@ -101,6 +104,33 @@ func newInjector() injector { return winInjector{} }
 
 func (winInjector) Move(dx, dy int) error {
 	return sendMouse(mouseInput{dx: int32(dx), dy: int32(dy), flags: mouseMove})
+}
+
+func metric(i int) int {
+	v, _, _ := pGetSystemMetrics.Call(uintptr(i))
+	return int(int32(v))
+}
+
+func (winInjector) Width() int { return metric(0) }
+
+func (winInjector) Glide(dx, dy int) error {
+	var p struct{ x, y int32 }
+	if ok, _, err := pGetCursorPos.Call(uintptr(unsafe.Pointer(&p))); ok == 0 {
+		return fmt.Errorf("GetCursorPos: %w", err)
+	}
+	return sendMouse(mouseInput{
+		dx:    absolute(int(p.x)+dx, metric(76), metric(78)),
+		dy:    absolute(int(p.y)+dy, metric(77), metric(79)),
+		flags: mouseMove | mouseAbs,
+	})
+}
+
+// absolute turns a pixel into the 0-65535 scale SendInput uses. Windows rounds
+// down on the way back, so this rounds up to land on the same pixel.
+func absolute(v, origin, size int) int32 {
+	size = max(size, 1)
+	v = max(0, min(size-1, v-origin))
+	return int32((v*65536 + size - 1) / size)
 }
 
 func (winInjector) Wheel(dx, dy int) error {

@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="PhonePad">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#36393d">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2336393d'/%3E%3Crect x='6' y='7' width='20' height='18' rx='3' fill='%23c9cdd0'/%3E%3Cpath d='M6 20h20M16 20v5' stroke='%2336393d' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23474c52'/%3E%3Cstop offset='1' stop-color='%2324272a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='40' fill='url(%23b)'/%3E%3Cg fill='none' stroke='%235fe08a' stroke-width='10' stroke-linecap='round'%3E%3Cpath d='M45 91A34 34 0 0 1 91 45'/%3E%3Cpath d='M26 103A58 58 0 0 1 103 26' opacity='.55'/%3E%3C/g%3E%3Cpath d='M72 72 L143 99 L113 112 L100 143 Z' fill='%23fff' stroke='%23fff' stroke-width='9' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <style>
 :root{
   color-scheme:dark;
@@ -42,7 +43,10 @@ header{grid-area:head;display:flex;align-items:center;gap:9px;height:44px;paddin
 .on #led{background:var(--led)}
 #pc{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{color:var(--dim);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
-header button{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+header button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+#aim{margin-left:auto;width:auto;height:36px;padding:0 13px 0 9px;display:flex;align-items:center;gap:6px;border-radius:99px;font-size:14px;color:var(--text);background:var(--well)}
+#aim svg{width:18px;height:18px}
+#aim[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
 
 #padrow{grid-area:pad;display:flex;gap:var(--gap);min-height:0}
 #pad{flex:1;position:relative;background:var(--pad);border:1px solid var(--pad-edge);border-radius:14px;touch-action:none;overflow:hidden}
@@ -126,7 +130,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 
 @media (orientation:landscape) and (max-height:520px){
   #app{grid-template:"head head" 36px "pad deck" minmax(0,1fr) "click tabs" auto / minmax(0,1fr) minmax(0,1fr);padding-bottom:max(8px,env(safe-area-inset-bottom))}
-  header{height:36px} header button{height:36px}
+  header{height:36px} header button{height:36px} #aim{height:32px}
   #deck{height:auto}
   .closed #app{grid-template:"head head" 36px "pad pad" minmax(0,1fr) "click tabs" auto / minmax(0,1fr) minmax(0,1fr)}
   nav{height:50px}
@@ -140,7 +144,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 <body class="closed">
 <main id="app">
   <header><span id="led"></span><span id="pc">PhonePad</span><span id="status" role="status">Connecting…</span>
-    <button id="gear" aria-label="Settings"></button></header>
+    <button id="aim" aria-pressed="false"></button><button id="gear" aria-label="Settings"></button></header>
   <div id="padrow">
     <div id="pad" aria-label="Trackpad"><p id="hint"><span>Slide to move, tap to click.</span><span>Two fingers scroll or right-click.</span></p><div id="said"></div></div>
     <div id="strip" aria-label="Scroll strip"><i></i></div>
@@ -170,10 +174,14 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 <dialog id="settings">
   <h1>Settings</h1>
   <label class="set">Pointer speed <output></output><input type="range" data-set="speed" min="0.4" max="2.5" step="0.1"></label>
+  <label class="set">Aiming speed <output></output><input type="range" data-set="aim" min="0.4" max="2.5" step="0.1"></label>
+  <label class="set">Aiming steadiness <output></output><input type="range" data-set="steady" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Scroll speed <output></output><input type="range" data-set="scroll" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Page follows your fingers <input type="checkbox" data-set="natural"></label>
   <label class="set">Tap to click <input type="checkbox" data-set="tap"></label>
   <label class="set" id="buzzrow">Vibrate on tap <input type="checkbox" data-set="buzz"></label>
+  <h2>Pointing</h2>
+  <p style="color:var(--dim)">Turn on Point, then hold the pad and aim the top of the phone at the screen. Lift your thumb to stop, and hold again to carry on from there. Tap: click. Tap, then hold and aim: drag. Two fingers still scroll.</p>
   <h2>Trackpad gestures</h2>
   <p style="color:var(--dim)">Two-finger tap: right-click. Three-finger tap: middle click. Tap, then hold and slide: drag. Pinch: zoom. Three fingers sideways: switch apps, up: all windows, down: desktop. Four fingers sideways: switch desktops.</p>
   <div class="row"><button class="key" id="forget">Unpair this phone</button><button class="key" id="closeset" autofocus>Done</button></div>
@@ -181,6 +189,11 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 
 <dialog id="confirm"><h1></h1><p style="color:var(--dim)">Unsaved work on the PC could be lost.</p>
   <div class="row"><button class="key" id="no">Cancel</button><button class="key red" id="yes"></button></div></dialog>
+
+<dialog id="secure"><h1>Pointing needs a secure page</h1>
+  <p style="color:var(--dim)">Phones only share motion with secure pages. Yours will warn that the connection isn't private, because your own PC made the certificate instead of a company. Check that the address starts with <b id="addr"></b>, then:</p>
+  <p style="margin-top:10px"><b>iPhone:</b> Show Details, then visit this website.<br><b>Android:</b> Advanced, then Proceed.</p>
+  <div class="row"><button class="key" id="nosecure">Cancel</button><button class="key" id="gosecure">Continue</button></div></dialog>
 
 <div id="pair" hidden>
   <h1>Pair with your PC</h1>
@@ -200,6 +213,7 @@ const ICON = {
   shortcuts:'<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
   media:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
   tools:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  aim:'<circle cx="12" cy="12" r="6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
   gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
   left:'<path d="M19 12H5M11 6l-6 6 6 6"/>', right:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>', down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -218,17 +232,41 @@ const store = {
   set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('pp.' + k); } catch {} },
 };
-const cfg = Object.assign({ speed: 1, scroll: 1, natural: true, tap: true, buzz: true }, store.get('cfg', {}));
+const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, tap: true, buzz: true }, store.get('cfg', {}));
 const buzz = (ms = 8) => { if (cfg.buzz && navigator.vibrate) navigator.vibrate(ms); };
 
 // The key stays in the address so "Add to Home Screen" keeps the phone paired.
+const cameToPoint = location.hash === '#point'; // read before saveKey tidies the address
 let key = new URLSearchParams(location.search).get('k') || store.get('key', '');
 const saveKey = k => { key = k; store.set('key', k); history.replaceState(null, '', '/?k=' + k); };
 if (key) saveKey(key);
 
 // ---- Connection ----
 let ws = null, live = false, tries = 0, retryTimer = 0, lastPong = 0, downSince = Date.now(), warnedDown = false;
-const hosts = () => [location.host, store.get('alt', '')].filter((h, i, a) => h && a.indexOf(h) === i);
+// The certificate was accepted for this address only, so a secure page stays on it.
+const SECURE = location.protocol === 'https:';
+const hosts = () => [location.host, SECURE ? '' : store.get('alt', '')].filter((h, i, a) => h && a.indexOf(h) === i);
+
+// Stands in for a WebSocket using ordinary requests. iPhones refuse secure
+// sockets to a PC whose certificate was only accepted on the warning page.
+class RequestSocket {
+  constructor() { this.readyState = 0; this.queue = []; this.id = ''; setTimeout(() => { if (this.readyState) return; this.readyState = 1; this.onopen && this.onopen(); }); }
+  send(text) { this.queue.push(text); this.pump(); }
+  close(code = 1000) { if (this.readyState === 3) return; this.readyState = 3; this.onclose && this.onclose({ code }); }
+  async pump() {
+    if (this.busy || this.readyState !== 1 || !this.queue.length) return;
+    this.busy = true; // one batch at a time, so commands can't overtake each other
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
+    try {
+      const r = await fetch('/api/link', { method: 'POST', headers: this.id ? { 'X-Link': this.id } : {}, body: '[' + this.queue.splice(0).join(',') + ']', signal: stop.signal });
+      if (!r.ok) return this.close(r.status === 401 ? 4001 : 1006);
+      this.id = r.headers.get('X-Link');
+      for (const m of await r.json()) if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(m) });
+    } catch { return this.close(1006); } finally { clearTimeout(timer); this.busy = false; }
+    this.pump();
+  }
+}
+let byRequest = SECURE && store.get('byRequest', false), pcWidth = 1920;
 
 function send(...msg) { if (live && ws.readyState === 1) { ws.send(JSON.stringify(msg)); return true; } return false; }
 
@@ -244,14 +282,16 @@ function connect() {
   if (!key) return askPair();
   if (ws) { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); }
   live = false;
-  const list = hosts(), sock = ws = new WebSocket(`ws://${list[tries % list.length]}/ws`);
+  const list = hosts(), sock = ws = byRequest ? new RequestSocket() : new WebSocket(`${SECURE ? 'wss' : 'ws'}://${list[tries % list.length]}/ws`);
+  let met = false;
   const giveUp = setTimeout(() => sock.close(), 3500);
   sock.onopen = () => sock.send(JSON.stringify({ k: key }));
   sock.onmessage = e => {
     const m = JSON.parse(e.data);
     if (Array.isArray(m)) { lastPong = performance.now(); $('#status').textContent = Math.max(1, Math.round(lastPong - pingAt)) + ' ms'; return; }
     if (m.type === 'hello') {
-      clearTimeout(giveUp); tries = 0; lastPong = performance.now();
+      clearTimeout(giveUp); tries = 0; lastPong = performance.now(); met = true;
+      pcWidth = m.width || 1920; if (SECURE) store.set('byRequest', byRequest);
       $('#pc').textContent = m.name; document.title = m.name; store.set('alt', m.alt);
       setLive(true, 'Connected'); hideToast('down'); ping();
     } else if (m.type === 'note') toast(m.text);
@@ -261,6 +301,7 @@ function connect() {
     clearTimeout(giveUp);
     if (sock !== ws) return;
     if (e.code === 4001) { setLive(false, 'Not paired'); store.del('key'); key = ''; history.replaceState(null, '', '/?'); return askPair(); }
+    if (SECURE && !met) byRequest = !byRequest; // try the other way next
     setLive(false, 'Reconnecting…');
     if (!warnedDown && Date.now() - downSince > 7000) {
       warnedDown = true;
@@ -387,7 +428,7 @@ pad.addEventListener('touchstart', e => {
     // The button from the last tap is still down: sliding now drags.
     if (tapHeld) { clearTimeout(tapTimer); g.grab = true; }
   }
-  g.max = Math.max(g.max, ts.length);
+  g.max = Math.max(g.max, ts.length); g.n = ts.length;
   if (g.mode === 'drag') { g.last = measure([ts[0]]); return; }
   if (g.grab && ts.length > 1) { g.grab = false; letGoTap(); }
   if (g.mode === 'move' || g.mode === '') { g.mode = ''; g.base = g.last = measure(ts); }
@@ -404,6 +445,7 @@ pad.addEventListener('touchmove', e => {
     if (n < g.max) return;
     const tx = c.x - g.base.x, ty = c.y - g.base.y, far = Math.hypot(tx, ty);
     if (n === 1) {
+      if (pointing) return; // holding, not sliding, is what starts an aim
       if (far < 6 && !(c.t - g.t0 > 180 && far > 1.5)) return;
       if (g.grab) { g.mode = 'drag'; say('Dragging'); buzz(15); } else g.mode = 'move';
     } else if (n === 2) {
@@ -422,7 +464,7 @@ pad.addEventListener('touchmove', e => {
     g.last = c; return;
   }
 
-  if ((g.mode === 'move' && n === 1) || g.mode === 'drag') movePointer(dx, dy, dt);
+  if ((g.mode === 'move' && n === 1) || g.mode === 'drag') { if (!pointing) movePointer(dx, dy, dt); }
   else if (g.mode === 'scroll' && n === 2) {
     const side = Math.abs(dx) > Math.abs(dy) * 2, sx = side ? dx : 0, sy = side ? 0 : dy;
     scrollBy(sx, sy);
@@ -440,7 +482,7 @@ pad.addEventListener('touchmove', e => {
 function endTouch(e, cancelled) {
   e.preventDefault();
   if (!g) return;
-  const left = e.targetTouches;
+  const left = e.targetTouches; g.n = left.length;
   if (g.mode === 'drag' && left.length) { g.last = measure([left[0]]); return; }
   if (left.length) {
     if (g.mode === 'scroll') { if (now() - g.last.t < 45 && Math.hypot(g.vx, g.vy) > .25) glide(g.vx, g.vy); g.mode = 'done'; }
@@ -463,6 +505,90 @@ function endTouch(e, cancelled) {
 }
 pad.addEventListener('touchend', e => endTouch(e, false), { passive: false });
 pad.addEventListener('touchcancel', e => endTouch(e, true), { passive: false });
+
+// ---- Pointing: aim the phone while holding the pad ----
+let pointing = false, sensor = null, heard = 0, aimLast = null, aimT = 0;
+const DEG = 180 / Math.PI, glideCarry = carry();
+
+// One Euro filter: steady when the hand is still, quick when it moves. These
+// numbers halve hand shake for about 50 ms of lag on small moves.
+function steady() {
+  let x = null, v = 0;
+  const a = (hz, dt) => 1 / (1 + 1 / (2 * Math.PI * hz * dt));
+  return (to, dt) => {
+    if (x === null) return x = to;
+    v += a(2, dt) * ((to - x) / dt - v);
+    return x += a((.6 + .08 * Math.abs(v)) / cfg.steady, dt) * (to - x);
+  };
+}
+let smoothX = steady(), smoothY = steady(), rawTurn = null, turned = 0;
+
+// ax and ay are the phone's right and top edges as directions in the room.
+// Following the edge that is up on screen makes twisting the phone harmless.
+function aimed(ax, ay) {
+  if (!pointing) return;
+  heard = now();
+  const s = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) / DEG;
+  const [x, y, z] = ax.map((v, i) => v * Math.sin(s) + ay[i] * Math.cos(s));
+  if (Math.hypot(x, y) < .2) { aimLast = null; return; } // straight up or down has no left or right
+  const turn = Math.atan2(y, x) * DEG, tilt = Math.asin(Math.max(-1, Math.min(1, z))) * DEG;
+  if (heard - aimT > 300) { smoothX = steady(); smoothY = steady(); rawTurn = aimLast = null; }
+  const dt = Math.max(.004, Math.min(.1, (heard - aimT) / 1000)); aimT = heard;
+  if (rawTurn !== null) turned += (turn - rawTurn + 540) % 360 - 180;
+  rawTurn = turn;
+  const at = [smoothX(turned, dt), smoothY(tilt, dt)], from = aimLast; aimLast = at;
+  // A short wait keeps the jolt of a tap from moving the cursor off its target.
+  if (g && g.mode === '' && g.max === 1 && heard - g.t0 > 150) { g.mode = g.grab ? 'drag' : 'move'; if (g.grab) { say('Dragging'); buzz(15); } }
+  if (!from || !g || !(g.mode === 'drag' || (g.mode === 'move' && g.n === 1))) return;
+  const scale = pcWidth / 35 * cfg.aim; // a 35 degree turn crosses the main screen
+  const [px, py] = glideCarry((from[0] - at[0]) * scale, (from[1] - at[1]) * scale);
+  if (px || py) send('g', px, py);
+}
+function onTilt(e) {
+  if (e.alpha === null || e.beta === null || e.gamma === null) return;
+  const [a, b, c] = [e.alpha, e.beta, e.gamma].map(v => v / DEG), { sin, cos } = Math;
+  aimed([cos(a) * cos(c) - sin(a) * sin(b) * sin(c), sin(a) * cos(c) + cos(a) * sin(b) * sin(c), -cos(b) * sin(c)],
+    [-sin(a) * cos(b), cos(a) * cos(b), sin(b)]);
+}
+function onTurn() {
+  const [x, y, z, w] = sensor.quaternion;
+  aimed([1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)], [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)]);
+}
+function listen() {
+  const plain = () => addEventListener('deviceorientation', onTilt);
+  if (!window.RelativeOrientationSensor) return plain();
+  // Finer steps than deviceorientation, which Android rounds to a tenth of a degree.
+  try {
+    sensor = new RelativeOrientationSensor({ frequency: 60 });
+    sensor.onreading = onTurn; sensor.onerror = () => { sensor = null; if (pointing) plain(); }; sensor.start();
+  } catch { sensor = null; plain(); }
+}
+function setPointing(on) {
+  if (on === pointing) return;
+  pointing = on; heard = 0; aimLast = null;
+  $('#aim').setAttribute('aria-pressed', on);
+  const [a, b] = $$('#hint span');
+  a.textContent = on ? 'Hold here and aim the phone at the screen.' : 'Slide to move, tap to click.';
+  b.textContent = on ? 'Tap to click. Tap, then hold, to drag.' : 'Two fingers scroll or right-click.';
+  $('#hint').classList.remove('gone');
+  if (!on) { removeEventListener('deviceorientation', onTilt); if (sensor) { sensor.stop(); sensor = null; } return; }
+  listen();
+  setTimeout(() => { if (pointing && !heard) { setPointing(false); toast("This phone isn't sharing its motion sensors with the browser."); } }, 1500);
+}
+async function startPointing() {
+  if (!window.isSecureContext) { $('#addr').textContent = 'https://' + location.host; $('#secure').showModal(); return; }
+  const D = window.DeviceOrientationEvent;
+  if (D && D.requestPermission) { // iPhones ask, and only in answer to a tap
+    let ok = ''; try { ok = await D.requestPermission(); } catch {}
+    if (ok !== 'granted') return toast('Pointing needs motion access. Close this page, open it again and choose Allow.');
+  }
+  setPointing(true);
+}
+$('#aim').innerHTML = icon('aim') + 'Point';
+$('#aim').onclick = () => { buzz(); pointing ? setPointing(false) : startPointing(); };
+$('#nosecure').onclick = () => $('#secure').close();
+$('#gosecure').onclick = () => { location.href = 'https://' + location.host + '/?k=' + key + '#point'; };
+if (cameToPoint) toast('Secure page ready.', { action: 'Start pointing', run: startPointing, stay: true });
 
 const strip = $('#strip');
 let sy = 0, st = 0, sv = 0, sOff = 0;

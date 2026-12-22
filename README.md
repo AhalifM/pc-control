@@ -24,10 +24,16 @@ PhonePad sits in the system tray. Right-click the icon to show the code again, s
 
 The strip on the right scrolls with one finger. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
 
+## Point
+
+Tap **Point** at the top of the phone page to use the phone like a laser pointer: hold the pad and aim the top of the phone at the screen. Lift your thumb to stop, and hold again to carry on from there. Tap to click; tap, then hold and aim, to drag. **Aiming speed** and **Aiming steadiness** are in the phone page's settings: more steadiness hides hand shake, less follows faster.
+
+Phones only share their motion sensors with HTTPS pages, so the first time, PhonePad moves to its secure page and the phone warns that the certificate isn't from a known company: your PC made it. Accept it, then add that page to the home screen in place of the old one. Some phones ask again after a while.
+
 ## Good to know
 
 - **Programs running as administrator** ignore PhonePad unless PhonePad is also run as administrator. The Windows lock screen and admin prompts can't be controlled.
-- **Security:** only paired phones on your network can connect, but traffic isn't encrypted. Use it on Wi-Fi you trust, and don't type passwords through it on shared networks.
+- **Security:** only paired phones on your network can connect, but traffic is only encrypted on the secure page (see Point). Otherwise, use it on Wi-Fi you trust, and don't type passwords through it on shared networks.
 - **If the PC's address changes**, scan the code again. Reserving an address for the PC in the router avoids this, or pick the PC name under the QR code.
 
 ## Build
