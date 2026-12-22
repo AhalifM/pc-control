@@ -23,34 +23,23 @@ type shortcut struct {
 	Value string `json:"value"` // app ID, the text, or a combo like ctrl+c
 }
 
-type app struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 func (c *config) shortcuts() [shortcutSlots]shortcut {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.Shortcuts
 }
 
-// listApps asks Windows what is installed and remembers it, because only those
-// apps can be saved: a phone can't make the PC run anything else this way.
-func (s *server) listApps() ([]app, error) {
-	list, err := s.findApps()
-	if err != nil {
-		return nil, err
+// tidyShortcuts updates apps saved before the app list used full shell names.
+func (c *config) tidyShortcuts() {
+	for i := range c.Shortcuts {
+		if sc := &c.Shortcuts[i]; sc.Kind == "app" && !strings.HasPrefix(sc.Value, appsFolder) && !strings.HasSuffix(strings.ToLower(sc.Value), ".lnk") {
+			sc.Value = appsFolder + sc.Value
+		}
 	}
-	known := map[string]bool{}
-	for _, a := range list {
-		known[a.ID] = true
-	}
-	s.mu.Lock()
-	s.apps = known
-	s.mu.Unlock()
-	return list, nil
 }
 
+// setShortcut only accepts apps the PC has listed: a phone can't make it run
+// anything else this way.
 func (s *server) setShortcut(arg string) error {
 	var in struct {
 		Slot int `json:"slot"`
@@ -65,9 +54,7 @@ func (s *server) setShortcut(arg string) error {
 	case "":
 		n = shortcut{}
 	case "app":
-		s.mu.Lock()
-		known := s.apps[n.Value]
-		s.mu.Unlock()
+		known := s.pc.known(n.Value)
 		// Renaming a saved app must work before the list has been asked for.
 		if old := s.cfg.shortcuts()[in.Slot]; !known && (old.Kind != "app" || old.Value != n.Value) {
 			return errors.New("That app isn't installed on the PC.")

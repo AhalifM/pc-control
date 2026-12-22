@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -18,14 +18,16 @@ import (
 	"rsc.io/qr"
 )
 
-//go:embed web/remote.html
-var remoteHTML []byte
+//go:embed web
+var web embed.FS
 
-//go:embed web/icon.png
-var iconPNG []byte // made from web/icon.svg; the phone rounds its corners
-
-//go:embed web/dashboard.html
-var dashboardHTML []byte
+func webFile(name string) []byte {
+	b, err := web.ReadFile("web/" + name)
+	if err != nil {
+		panic(err) // built without its own pages
+	}
+	return b
+}
 
 const (
 	pinTries    = 5
@@ -37,6 +39,8 @@ const (
 type server struct {
 	cfg *config
 	inj injector
+	pc  desktop
+	med *media
 
 	inputMu sync.Mutex // one phone's key combo must not interleave with another's
 	glide   glider
@@ -48,10 +52,8 @@ type server struct {
 	clients  map[*session]string
 	links    map[string]*session
 	linkIdle time.Duration
-	apps     map[string]bool // IDs from the last list a phone asked for
 
-	findApps func() ([]app, error)
-	openApp  func(id string) error
+	openApp func(id string) error
 
 	outputs   func() ([]output, error)
 	useOutput func(id string) error
@@ -60,9 +62,10 @@ type server struct {
 func newServer(cfg *config, inj injector) *server {
 	s := &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{},
 		links: map[string]*session{}, linkIdle: phoneIdle,
-		findApps: installedApps, openApp: openApp,
+		openApp: openApp,
 		outputs: soundOutputs, useOutput: useSoundOutput}
 	s.glide = glider{inj: inj, mu: &s.inputMu, spread: glideSpread}
+	s.med = newMedia(func(m mediaState) { s.broadcast(mediaMessage(m)) })
 	return s
 }
 
@@ -81,14 +84,24 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.serveRemote)
 	mux.HandleFunc("GET /apple-touch-icon.png", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		w.Write(iconPNG)
+		w.Write(webFile("icon.png")) // made from web/icon.svg; the phone rounds its corners
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, appName) })
 	mux.HandleFunc("POST /api/pair", s.servePair)
 	mux.HandleFunc("GET /ws", s.serveWS)
 	mux.HandleFunc("POST /api/link", s.serveLink)
+	for name, kind := range map[string]string{
+		"remote.css": "text/css", "remote.js": "text/javascript", "theme.css": "text/css", "saira.woff2": "font/woff2",
+	} {
+		body := webFile(name)
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", kind)
+			w.Header().Set("Cache-Control", "no-cache") // a new version must reach phones at once
+			w.Write(body)
+		})
+	}
 
-	mux.HandleFunc("GET /local", s.local(func(w http.ResponseWriter, _ *http.Request) { page(w, dashboardHTML) }))
+	mux.HandleFunc("GET /local", s.local(func(w http.ResponseWriter, _ *http.Request) { page(w, webFile("dashboard.html")) }))
 	mux.HandleFunc("GET /local/state", s.local(s.serveState))
 	mux.HandleFunc("GET /local/qr.svg", s.local(s.serveQR))
 	mux.HandleFunc("POST /local/autostart", s.local(func(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +164,7 @@ func (s *server) serveRemote(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/local", http.StatusFound)
 		return
 	}
-	page(w, remoteHTML)
+	page(w, webFile("remote.html"))
 }
 
 func (s *server) serveState(w http.ResponseWriter, _ *http.Request) {
@@ -218,6 +231,22 @@ func (s *server) servePair(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pinFails, s.pin = 0, newPIN()
 	fmt.Fprint(w, s.cfg.token())
+}
+
+// broadcast sends to every phone without letting a slow one hold up the rest.
+func (s *server) broadcast(v any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.clients {
+		go c.send(v)
+	}
+}
+
+func mediaMessage(m mediaState) any {
+	return struct {
+		Type string `json:"type"`
+		mediaState
+	}{"media", m}
 }
 
 func (s *server) unpairAll() error {

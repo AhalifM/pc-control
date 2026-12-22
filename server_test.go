@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -59,6 +62,7 @@ func start(t *testing.T) (*server, *fakeInput, *httptest.Server) {
 	in := &fakeInput{}
 	s := newServer(cfg, in)
 	s.glide.spread = 0 // each move at once, so tests can name it
+	s.med.command = func() *exec.Cmd { return nil }
 	ts := httptest.NewServer(s.handler())
 	t.Cleanup(ts.Close)
 	return s, in, ts
@@ -127,8 +131,14 @@ func TestUnpairDropsPhones(t *testing.T) {
 	if err := s.unpairAll(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := c.ReadMessage(); err == nil {
-		t.Fatal("phone stayed connected")
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	for {
+		_, _, err := c.ReadMessage()
+		if websocket.IsCloseError(err, closeBadKey) {
+			break
+		} else if err != nil {
+			t.Fatalf("phone was not told to pair again: %v", err)
+		}
 	}
 	if _, _, err := dial(t, ts, old).ReadMessage(); !websocket.IsCloseError(err, closeBadKey) {
 		t.Fatalf("old key still works: %v", err)
@@ -209,7 +219,7 @@ func TestOnlyWebLinksOpen(t *testing.T) {
 
 func TestHomeScreenIcon(t *testing.T) {
 	_, _, ts := start(t)
-	if !strings.Contains(string(remoteHTML), `rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"`) {
+	if !strings.Contains(string(webFile("remote.html")), `rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"`) {
 		t.Fatal("the phone page does not name the icon")
 	}
 	res, err := http.Get(ts.URL + "/apple-touch-icon.png")
@@ -220,5 +230,64 @@ func TestHomeScreenIcon(t *testing.T) {
 	c, err := png.DecodeConfig(res.Body)
 	if err != nil || c.Width != 180 || c.Height != 180 || res.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("%+v %v %s", c, err, res.Header.Get("Content-Type"))
+	}
+}
+
+func TestStartAppsParsing(t *testing.T) {
+	got := parseStartApps([]byte("\ufeff" + `[{"Name":"Café","AppID":"A.B_1!App"},{"Name":"Uninstall Thing","AppID":"x"},{"Name":"","AppID":"y"}]`))
+	want := []installedApp{{ID: `shell:AppsFolder\A.B_1!App`, Name: "Café"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	if parseStartApps([]byte("oops")) != nil {
+		t.Fatal("bad output should give nothing, so the shortcut scan takes over")
+	}
+}
+
+func TestFavourites(t *testing.T) {
+	known := func(id string) bool { return id == "app:ok" }
+	old := []favourite{{Name: "Old", App: "app:old"}, {Name: "Old 2", App: "app:old2"}}
+	got, err := cleanFavourites([]favourite{{Name: " Mail ", URL: "mail.example.com"}, {Name: "OK", App: "app:ok"}, {Name: "Old", App: "app:old"}, {Name: "2", App: "app:old2"}}, known, old)
+	if err != nil || got[0].Name != "Mail" || got[0].URL != "https://mail.example.com" || len(got) != 4 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, bad := range []favourite{{Name: "x", App: `C:\evil.exe`}, {Name: "x", URL: "file:///c:/x.exe"}, {Name: " ", URL: "a.com"}} {
+		if _, err := cleanFavourites([]favourite{bad}, known, old); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestLaunchOnlyOfferedApps(t *testing.T) {
+	s, _, _ := start(t)
+	c := &session{srv: s}
+	if c.desktopAction("launch", `C:\Windows\System32\cmd.exe`) == nil {
+		t.Fatal("started something that was never offered")
+	}
+}
+
+func TestMediaHelperReportsAndObeys(t *testing.T) {
+	in, stdin := io.Pipe()
+	stdout, out := io.Pipe()
+	state := mediaState{Volume: 10}
+	done := make(chan bool)
+	go func() {
+		mediaHelper(in, out, func() mediaState { return state }, func(c mediaCommand) { state.Volume = *c.Volume })
+		close(done)
+	}()
+	dec := json.NewDecoder(stdout)
+	var got mediaState
+	if dec.Decode(&got); got.Volume != 10 {
+		t.Fatalf("%+v", got)
+	}
+	stdin.Write([]byte("{\"volume\":55}\n"))
+	if dec.Decode(&got); got.Volume != 55 {
+		t.Fatalf("%+v", got)
+	}
+	stdin.Close() // the parent quit
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("helper outlived its parent")
 	}
 }

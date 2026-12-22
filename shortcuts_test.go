@@ -3,8 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -27,25 +30,25 @@ func next(t *testing.T, c *websocket.Conn, kind string) map[string]any {
 
 func TestShortcutsSaveAndOpen(t *testing.T) {
 	s, _, ts := start(t)
-	s.findApps = func() ([]app, error) { return []app{{"Claude!App", "Claude"}}, nil }
+	s.pc.apps, s.pc.appsAt = []installedApp{{ID: appsFolder + "Claude!App", Name: "Claude"}}, time.Now()
 	opened := make(chan string, 1)
 	s.openApp = func(id string) error { opened <- id; return nil }
 	c := dial(t, ts, s.cfg.token())
 	if got := next(t, c, "hello")["shortcuts"].([]any); len(got) != shortcutSlots {
 		t.Fatalf("hello has %d shortcuts", len(got))
 	}
-	say(c, `["a","apps"]`)
+	say(c, `["apps"]`)
 	if got := fmt.Sprint(next(t, c, "apps")["list"]); !strings.Contains(got, "Claude") {
 		t.Fatal(got)
 	}
-	say(c, `["a","shortcut-set","{\"slot\":1,\"kind\":\"app\",\"label\":\"Claude\",\"value\":\"Claude!App\"}"]`)
+	say(c, `["a","shortcut-set","{\"slot\":1,\"kind\":\"app\",\"label\":\"Claude\",\"value\":\"shell:AppsFolder\\\\Claude!App\"}"]`)
 	next(t, c, "shortcuts")
 	say(c, `["a","shortcut-open","1"]`)
-	if id := <-opened; id != "Claude!App" {
+	if id := <-opened; id != appsFolder+"Claude!App" {
 		t.Fatalf("opened %q", id)
 	}
 	again, err := loadConfig(s.cfg.path)
-	if err != nil || again.shortcuts()[1] != (shortcut{"app", "Claude", "Claude!App"}) {
+	if err != nil || again.shortcuts()[1] != (shortcut{"app", "Claude", appsFolder + "Claude!App"}) {
 		t.Fatalf("not kept: %+v %v", again.shortcuts(), err)
 	}
 	s.openApp = func(string) error { return errors.New("gone") }
@@ -78,5 +81,18 @@ func TestShortcutsRefuseAnythingElse(t *testing.T) {
 	}
 	if err := s.setShortcut(`{"slot":0,"kind":""}`); err != nil || s.cfg.shortcuts()[0] != (shortcut{}) {
 		t.Fatalf("not removed: %v", err)
+	}
+}
+
+func TestAppsSavedBeforeStillOpen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(p, []byte(`{"shortcuts":[{"kind":"app","label":"A","value":"A!App"},{"kind":"text","label":"T","value":"hi"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // and only once
+		c, err := loadConfig(p)
+		if err != nil || c.shortcuts()[0].Value != appsFolder+"A!App" || c.shortcuts()[1].Value != "hi" {
+			t.Fatalf("%+v %v", c.shortcuts(), err)
+		}
 	}
 }

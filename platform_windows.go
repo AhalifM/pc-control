@@ -1,18 +1,13 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -164,7 +159,7 @@ func (winInjector) Button(name string, down bool) error {
 
 var vkeys = map[string]uint16{
 	"backspace": 0x08, "tab": 0x09, "enter": 0x0D, "shift": 0x10, "ctrl": 0x11, "alt": 0x12,
-	"capslock": 0x14, "esc": 0x1B, "space": 0x20, "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
+	"pause": 0x13, "capslock": 0x14, "esc": 0x1B, "space": 0x20, "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73,
 	"f5": 0x74, "f6": 0x75, "f7": 0x76, "f8": 0x77, "f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B,
 }
 
@@ -315,32 +310,13 @@ func clipboardSet(s string) error {
 // ---- System ----
 
 func openURL(u string) error {
+	// Opening shortcuts and Store apps goes through COM, which is set up per thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE) == nil {
+		defer windows.CoUninitialize()
+	}
 	return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(u), nil, nil, windows.SW_SHOWNORMAL)
-}
-
-// installedApps lists what the Start menu can open, Store apps included.
-func installedApps() ([]app, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, system32(`WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-Command",
-		"[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-StartApps | Select-Object Name, AppID)")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
-	var found []struct{ Name, AppID string }
-	if err := json.Unmarshal(bytes.TrimPrefix(out, []byte("\xef\xbb\xbf")), &found); err != nil {
-		return nil, err
-	}
-	list := []app{}
-	for _, f := range found {
-		if f.AppID != "" && !strings.Contains(strings.ToLower(f.Name), "uninstall") {
-			list = append(list, app{ID: f.AppID, Name: f.Name})
-		}
-	}
-	sort.Slice(list, func(a, b int) bool { return strings.ToLower(list[a].Name) < strings.ToLower(list[b].Name) })
-	return list, nil
 }
 
 // openApp starts an app, or brings it forward if it only runs once.
@@ -361,8 +337,9 @@ func openApp(id string) error {
 		classKey                uintptr
 		hotKey                  uint32
 		icon, process           uintptr
-	}{mask: 0x100 | 0x400, file: windows.StringToUTF16Ptr(`shell:AppsFolder\` + id), show: windows.SW_SHOWNORMAL} // NOASYNC, NO_UI
+	}{mask: 0x100 | 0x400, file: windows.StringToUTF16Ptr(id), show: windows.SW_SHOWNORMAL} // NOASYNC, NO_UI
 	in.size = uint32(unsafe.Sizeof(in))
+	takeForeground()
 	if ok, _, err := pShellExecuteEx.Call(uintptr(unsafe.Pointer(&in))); ok == 0 {
 		return fmt.Errorf("ShellExecuteEx: %w", err)
 	}
@@ -378,9 +355,7 @@ func system32(exe string) string {
 }
 
 func shutdownCmd(args ...string) error {
-	cmd := exec.Command(system32("shutdown.exe"), args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
+	if err := hidden(exec.Command(system32("shutdown.exe"), args...)).Run(); err != nil {
 		return errors.New("Windows refused the shutdown request.")
 	}
 	return nil

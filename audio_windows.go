@@ -10,40 +10,18 @@ import (
 )
 
 var (
-	ole32             = windows.NewLazySystemDLL("ole32.dll")
-	pCoCreateInstance = ole32.NewProc("CoCreateInstance")
 	pPropVariantClear = ole32.NewProc("PropVariantClear")
-
-	clsidDevices = windows.GUID{Data1: 0xBCDE0395, Data2: 0xE52F, Data3: 0x467C, Data4: [8]byte{0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E}}
-	iidDevices   = windows.GUID{Data1: 0xA95664D2, Data2: 0x9614, Data3: 0x4F35, Data4: [8]byte{0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6}}
 
 	// Windows has no documented way to change the default output. This is what
 	// its own sound settings use, unchanged since Windows 7.
-	clsidPolicy = windows.GUID{Data1: 0x870AF99C, Data2: 0x171D, Data3: 0x4F9E, Data4: [8]byte{0xAF, 0x0D, 0xE6, 0x3D, 0xF4, 0x0C, 0x2B, 0xC9}}
-	iidPolicy   = windows.GUID{Data1: 0xF8679F50, Data2: 0x850A, Data3: 0x41CF, Data4: [8]byte{0x9C, 0x72, 0x43, 0x0F, 0x29, 0x02, 0x90, 0xC8}}
+	clsidPolicy = guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")
+	iidPolicy   = guid("f8679f50-850a-41cf-9c72-430f290290c8")
 )
-
-// comObject is any COM interface: a pointer to its table of methods.
-type comObject struct{ methods *[16]uintptr }
-
-//go:uintptrescapes
-func (o *comObject) call(method int, args ...uintptr) error {
-	r, _, _ := syscall.SyscallN(o.methods[method], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
-	if int32(r) < 0 {
-		return fmt.Errorf("COM error 0x%08X", uint32(r))
-	}
-	return nil
-}
-
-func (o *comObject) release() { o.call(2) }
 
 func create(clsid, iid *windows.GUID) (o *comObject, err error) {
 	r, _, _ := pCoCreateInstance.Call(uintptr(unsafe.Pointer(clsid)), 0, 1|4, // in this process or a local one
 		uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&o)))
-	if int32(r) < 0 || o == nil {
-		return nil, fmt.Errorf("CoCreateInstance: 0x%08X", uint32(r))
-	}
-	return o, nil
+	return o, check(r)
 }
 
 func withCOM(fn func() error) error {
@@ -106,7 +84,7 @@ func defaultOutput(devices *comObject, role uintptr) string {
 func soundOutputs() (list []output, err error) {
 	list = []output{}
 	err = withCOM(func() error {
-		devices, err := create(&clsidDevices, &iidDevices)
+		devices, err := create(clsidDeviceEnumerator, iidDeviceEnumerator)
 		if err != nil {
 			return err
 		}
@@ -148,7 +126,7 @@ func useSoundOutput(id string) error {
 		return err
 	}
 	return withCOM(func() error {
-		policy, err := create(&clsidPolicy, &iidPolicy)
+		policy, err := create(clsidPolicy, iidPolicy)
 		if err != nil {
 			return err
 		}

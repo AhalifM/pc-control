@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func TestLinkControlsAndAnswers(t *testing.T) {
 	s, in, ts := start(t)
 	hello := fmt.Sprintf(`[{"k":%q}]`, s.cfg.token())
 	code, id, out := postLink(t, http.DefaultClient, ts.URL, "", hello)
-	if code != 200 || id == "" || len(out) != 1 || out[0].(map[string]any)["width"] != 1920.0 {
+	if code != 200 || id == "" || len(out) != 3 || out[0].(map[string]any)["width"] != 1920.0 {
 		t.Fatalf("hello: %d %q %v", code, id, out)
 	}
 	code, _, out = postLink(t, http.DefaultClient, ts.URL, id, `[["g",3,-4],["p",1],["d","left",[]]]`)
@@ -74,6 +75,7 @@ func TestHTTPAndHTTPSShareThePort(t *testing.T) {
 	in := &fakeInput{}
 	s := newServer(cfg, in)
 	s.glide.spread = 0
+	s.med.command = func() *exec.Cmd { return nil }
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
