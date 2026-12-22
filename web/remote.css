@@ -4,7 +4,7 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 
 #app{position:fixed;left:0;right:0;top:0;height:100%;display:grid;
   grid-template:"head" 56px "page" minmax(0,1fr) "dock" auto / minmax(0,1fr);
-  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) max(0px,calc(env(safe-area-inset-bottom) - 12px)) env(safe-area-inset-left)}
 .page{grid-area:page;min-height:0;padding:0 16px}
 .scroll{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px 20px 40px;scrollbar-width:none;-webkit-mask:linear-gradient(#000 calc(100% - 36px),transparent);mask:linear-gradient(#000 calc(100% - 36px),transparent)}
 .scroll::-webkit-scrollbar{display:none}
@@ -13,9 +13,11 @@ svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 header{grid-area:head;display:flex;align-items:center;gap:11px;padding:0 8px 0 24px}
 #led{width:9px;height:9px;border-radius:50%;background:var(--armed);flex:none}
 .on #led{background:var(--light);box-shadow:0 0 12px var(--light)}
-#pc{font-weight:600;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{color:var(--dim);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 header button{margin-left:auto;width:52px;height:52px;display:grid;place-items:center;color:var(--dim);flex:none}
+#pc{margin:0 0 0 -8px;padding:0 4px 0 8px;width:auto;min-width:0;flex:0 1 auto;display:flex;align-items:center;gap:2px;font-weight:600;font-size:18px;color:var(--text)}
+#pcname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pc svg{width:20px;height:20px;flex:none;color:var(--dim)}
 
 /* Trackpad */
 #pad-page{display:flex;flex-direction:column;gap:14px}
@@ -179,7 +181,10 @@ textarea::placeholder,input::placeholder{color:var(--dim);opacity:1}
 .typing #click button{height:48px;border-radius:17px}
 .typing #actions button{height:54px;border-radius:17px;gap:1px;font-size:12px}
 
-.kb #app,.short #app{padding-bottom:4px}
+.kb #app{padding-bottom:4px}
+.short:not(.kb) #app{padding-bottom:0}
+.short nav{padding-bottom:0}
+.short nav button{height:58px}
 
 /* Dock */
 nav{grid-area:dock;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 12px 10px}
@@ -188,9 +193,21 @@ nav [aria-current=page]{color:var(--light)}
 nav [aria-current=page]::before{content:"";position:absolute;top:-2px;width:30px;height:3px;border-radius:3px;background:var(--light);box-shadow:0 0 14px 1px var(--light)}
 
 /* Sheets */
-dialog{margin:auto auto 0;width:100%;max-width:560px;max-height:90%;border:0;border-radius:32px 32px 0 0;background:#0e1523;color:var(--text);padding:28px 24px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+dialog{margin:auto auto 0;width:100%;max-width:560px;max-height:90%;border:0;border-radius:32px 32px 0 0;background:#0e1523;color:var(--text);padding:0 24px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.short dialog{padding-bottom:24px}
+/* Stays in place while the rest scrolls, so the way out is always there. */
+.bar{position:sticky;top:0;z-index:2;margin:0 -24px 8px;padding:16px 16px 12px 24px;background:#0e1523;box-shadow:0 1px var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:0 12px}
+.exit{width:44px;height:44px;border-radius:50%;background:var(--raised);display:grid;place-items:center}
+.exit svg{width:20px;height:20px}
+.state{font-size:15px;font-weight:600;white-space:nowrap;color:var(--dim)}
+.state[data-kind=ok],#toast[data-kind=ok] span::before{color:var(--good)}
+.state[data-kind=bad],#toast[data-kind=bad] span::before{color:var(--danger)}
+.state[data-kind=ok]::before,#toast[data-kind=ok] span::before{content:"✓ "}
+.state[data-kind=bad]::before,#toast[data-kind=bad] span::before{content:"✕ "}
+.why{grid-column:1/-1;margin-top:4px;font-size:14px;color:var(--dim)}
+.state[data-kind=bad]~.why{color:var(--danger)}
 dialog::backdrop{background:rgb(3 5 10 / .72)}
-dialog h1{font-size:24px;font-weight:600;margin-bottom:14px;text-wrap:balance}
+dialog h1{font-size:24px;line-height:1.2;font-weight:600;text-wrap:balance}
 dialog h1:focus{outline:none}
 dialog>p{color:var(--dim)}
 dialog .row{display:flex;gap:12px;margin-top:24px}
@@ -213,9 +230,10 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 #editlist{margin-top:12px}
 #secure p+p{margin-top:12px}
 /* At the top, so the phone's keyboard can't cover it. */
-#slot{margin:calc(8px + env(safe-area-inset-top)) auto auto;width:calc(100% - 16px);max-height:calc(var(--see,100vh) - 16px - env(safe-area-inset-top));border-radius:28px;padding:22px 20px}
-#slot label.name{display:block;margin-top:16px;color:var(--dim)}
-#slot label.name input{margin-top:6px;color:var(--text)}
+#slot,#devices{margin:calc(8px + env(safe-area-inset-top)) auto auto;width:calc(100% - 16px);max-height:calc(var(--see,100vh) - 16px - env(safe-area-inset-top));border-radius:28px;padding:0 20px 22px}
+#slot .bar,#devices .bar{margin-inline:-20px;padding-left:20px}
+label.name{display:block;margin-top:16px;color:var(--dim)}
+label.name input{margin-top:6px;color:var(--text)}
 .pick{margin-top:10px;background:var(--surface);border-radius:18px;overflow-y:auto;overscroll-behavior:contain}
 #pick{height:min(240px,32vh)}
 .pick button{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;padding:8px 16px;text-align:left;touch-action:pan-y}
@@ -227,11 +245,21 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 #combo .key{min-height:50px}
 #combo .key[aria-pressed=true]{background:linear-gradient(160deg,var(--light),var(--deep));color:#06101d}
 #slot select{width:100%;height:54px;font-size:17px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:0 16px}
-#slot [role=alert],#sound [role=alert]{color:var(--danger);min-height:1.4em;margin-top:10px}
-#slot .row{margin-top:8px}
-#library .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
-#library .top h1{margin:0}
-#library .top .key{min-height:46px;padding:0 20px}
+#slot .row,#devices .row{margin-top:18px}
+.pc{display:flex;align-items:center}
+.pc+.pc{border-top:1px solid var(--line)}
+.pick .pc button{border:0}
+.pick .pc>button:first-child{flex:1;min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:62px;border-radius:18px}
+.pc b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc small{font-size:13px;opacity:.75}
+.pc small:empty{display:none}
+.pick .pc .shut{width:auto;display:grid;padding:0;min-height:52px}
+.pick .pc .shut.sure{padding:0 14px}
+#devices #addpc p{color:var(--dim)}
+#devices #addpc .pick p{padding:16px}
+#found{max-height:180px}
+#pcadd{margin-top:16px}
+#pcadd:disabled{opacity:.5}
 #site{display:grid;gap:12px}
 #site h2:first-child{margin-top:0;margin-bottom:0}
 #site h2:last-child{margin:18px 4px 0}
@@ -239,6 +267,8 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 #applist .app{width:100%}
 
 #toast{position:fixed;left:16px;right:16px;top:calc(60px + env(safe-area-inset-top));z-index:5;margin:auto;max-width:460px;background:var(--raised);border-radius:22px;padding:16px 20px;display:flex;gap:14px;align-items:center;justify-content:space-between;box-shadow:0 14px 44px rgb(0 0 0 / .6),inset 0 0 0 1px var(--line)}
+/* Clear of the bar, which has signs of its own. */
+dialog>#toast{top:auto;bottom:calc(20px + env(safe-area-inset-bottom))}
 #toast button{color:var(--light);font-weight:600;padding:12px;margin:-12px}
 
 #pair{position:fixed;inset:0;z-index:10;background:var(--ink);display:grid;place-content:center;padding:32px;gap:16px;grid-template-columns:minmax(0,400px)}

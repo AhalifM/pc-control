@@ -5,7 +5,7 @@
   --ink:#070b13; --surface:#101827; --raised:#1a2438; --press:#263452;
   --line:rgb(158 196 255 / .13);
   --text:#ebf2ff; --dim:#94a5c0;
-  --light:#9be8ff; --deep:#7b9cff; --armed:#ffc56e; --danger:#ff9292;
+  --light:#9be8ff; --deep:#7b9cff; --armed:#ffc56e; --danger:#ff9292; --good:#8df0b4;
 }
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}

@@ -32,6 +32,8 @@ type config struct {
 	Shortcuts [shortcutSlots]shortcut `json:"shortcuts"`
 	Prefs     *prefs                  `json:"prefs,omitempty"`
 
+	Peers []peer `json:"pcs,omitempty"` // other PCs the phone can switch to
+
 	// Kept on the PC so every paired phone shows the same launcher.
 	Favourites []favourite `json:"favourites"`
 

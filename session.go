@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +27,13 @@ var errUnknownKey = errors.New("unknown key")
 
 const maxText = 20000
 
+// greeting is the first thing a phone sends.
+type greeting struct {
+	Key string `json:"k"`
+	PC  string `json:"pc"`  // another PC to control through this one
+	Via bool   `json:"via"` // it is a PC passing on what its phone does
+}
+
 // session is one connected phone.
 type session struct {
 	srv  *server
@@ -36,6 +43,12 @@ type session struct {
 	warned  time.Time
 	outbox  []any // a link's replies, waiting for its next response
 
+	pc     string // the other PC this phone controls, if any
+	via    bool
+	remote *websocket.Conn // to that PC
+	first  []byte          // what it said on connecting
+
+	link   string     // a link's own id
 	linkMu sync.Mutex // one batch at a time
 	ended  bool
 	idle   *time.Timer
@@ -46,7 +59,7 @@ type session struct {
 
 	iconMu    sync.Mutex
 	iconsSent map[string]bool
-	busy      [2]atomic.Bool // a windows or apps request is still running
+	busy      [4]atomic.Bool // a windows, apps, find or add request is still running
 }
 
 func (c *session) send(v any) {
@@ -72,8 +85,15 @@ func (c *session) takeOutbox() []any {
 }
 
 func (c *session) hello() {
-	name, _ := os.Hostname()
-	c.send(map[string]any{"type": "hello", "name": name, "width": c.srv.inj.Width(),
+	if !c.via {
+		c.sendPeers("")
+	}
+	if c.remote != nil {
+		c.send(json.RawMessage(c.first))
+		go c.relay()
+		return
+	}
+	c.send(map[string]any{"type": "hello", "name": c.srv.name, "width": c.srv.inj.Width(),
 		"shortcuts": c.srv.cfg.shortcuts(), "prefs": c.srv.cfg.prefs(),
 		"alt": fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
 	c.send(map[string]any{"type": "favs", "list": c.srv.cfg.favourites()})
@@ -81,15 +101,21 @@ func (c *session) hello() {
 	c.srv.med.ensure()
 }
 
-func (c *session) reject() {
+func (c *session) reject() { c.closeWith(closeBadKey, "pair again") }
+
+func (c *session) closeWith(code int, reason string) {
 	c.conn.WriteControl(websocket.CloseMessage,
-		websocket.FormatCloseMessage(closeBadKey, "pair again"), time.Now().Add(time.Second))
+		websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
 	c.conn.Close()
 }
 
 func (c *session) note(msg string) { c.send(map[string]string{"type": "note", "text": msg}) }
 
 func (c *session) releaseAll() {
+	if c.remote != nil {
+		c.remote.Close() // that PC then lets go of what it holds
+		return
+	}
 	c.srv.inputMu.Lock()
 	defer c.srv.inputMu.Unlock()
 	for b := range c.buttons {
@@ -133,6 +159,17 @@ func (c *session) handle(data []byte) {
 	}
 
 	cmd := str(0)
+	if strings.HasPrefix(cmd, "pc-") {
+		if !c.via {
+			c.peerCommand(cmd, str(1), str(2))
+		}
+		return
+	}
+	// The page's settings belong to the phone, not to the PC it is controlling.
+	if c.remote != nil && !(cmd == "a" && str(1) == "prefs-set") {
+		c.forward(data)
+		return
+	}
 	switch cmd {
 	case "p":
 		c.send([]any{"p", num(1)})
@@ -295,7 +332,12 @@ func (c *session) action(name, arg string) {
 			}
 		}()
 	case "prefs-set":
-		err = c.srv.cfg.setPrefs(arg)
+		// Always answered, so the page never says saved when it isn't.
+		if err := c.srv.cfg.setPrefs(arg); err != nil {
+			c.send(map[string]any{"type": "prefs", "ok": false, "text": "The PC couldn't save them."})
+			return
+		}
+		c.send(map[string]any{"type": "prefs", "ok": true})
 	case "shortcut-set":
 		if err = c.srv.setShortcut(arg); err == nil {
 			c.send(map[string]any{"type": "shortcuts", "list": c.srv.cfg.shortcuts()})

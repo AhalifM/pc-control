@@ -80,6 +80,9 @@ func (s *server) serve(ln net.Listener) error {
 		log.Printf("no HTTPS: %v", err)
 		return http.Serve(ln, s.handler())
 	}
+	s.mu.Lock()
+	s.cert = fingerprint(cert.Certificate[0])
+	s.mu.Unlock()
 	done := make(chan struct{})
 	defer close(done)
 	plain := &chanListener{ln.Addr(), make(chan net.Conn), done}

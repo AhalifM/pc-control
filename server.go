@@ -37,10 +37,11 @@ const (
 )
 
 type server struct {
-	cfg *config
-	inj injector
-	pc  desktop
-	med *media
+	name string // what phones and other PCs call this one
+	cfg  *config
+	inj  injector
+	pc   desktop
+	med  *media
 
 	inputMu sync.Mutex // one phone's key combo must not interleave with another's
 	glide   glider
@@ -52,8 +53,10 @@ type server struct {
 	clients  map[*session]string
 	links    map[string]*session
 	linkIdle time.Duration
+	cert     string // fingerprint of this PC's own
 
 	openApp func(id string) error
+	find    func() []foundPeer
 
 	outputs   func() ([]output, error)
 	useOutput func(id string) error
@@ -65,6 +68,8 @@ func newServer(cfg *config, inj injector) *server {
 		openApp: openApp,
 		outputs: soundOutputs, useOutput: useSoundOutput}
 	s.glide = glider{inj: inj, mu: &s.inputMu, spread: glideSpread}
+	s.name, _ = os.Hostname()
+	s.find = findPeers
 	s.med = newMedia(func(m mediaState) { s.broadcast(mediaMessage(m)) })
 	return s
 }
@@ -87,6 +92,7 @@ func (s *server) handler() http.Handler {
 		w.Write(webFile("icon.png")) // made from web/icon.svg; the phone rounds its corners
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, appName) })
+	mux.HandleFunc("GET /api/device", s.serveDevice)
 	mux.HandleFunc("POST /api/pair", s.servePair)
 	mux.HandleFunc("GET /ws", s.serveWS)
 	mux.HandleFunc("POST /api/link", s.serveLink)
@@ -175,10 +181,9 @@ func (s *server) serveState(w http.ResponseWriter, _ *http.Request) {
 	}
 	pin := s.pin
 	s.mu.Unlock()
-	name, _ := os.Hostname()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"name": name, "port": s.cfg.Port, "pin": pin, "phones": phones,
+		"name": s.name, "port": s.cfg.Port, "pin": pin, "phones": phones,
 		"addresses": lanAddresses(), "autostart": autostartEnabled(),
 	})
 }
@@ -233,12 +238,15 @@ func (s *server) servePair(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, s.cfg.token())
 }
 
-// broadcast sends to every phone without letting a slow one hold up the rest.
+// broadcast sends this PC's news to every phone controlling it, without letting
+// a slow one hold up the rest.
 func (s *server) broadcast(v any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c := range s.clients {
-		go c.send(v)
+		if c.pc == "" {
+			go c.send(v)
+		}
 	}
 }
 
@@ -293,13 +301,12 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(256 << 10)
 	c := &session{srv: s, conn: conn, keys: map[string]bool{}, buttons: map[string][]string{}}
 
-	var hello struct {
-		Key string `json:"k"`
-	}
+	var hello greeting
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if conn.ReadJSON(&hello) != nil {
 		return
 	}
+	c.pc, c.via = hello.PC, hello.Via
 	// Checked and registered together, so an unpair cannot slip in between.
 	s.mu.Lock()
 	if !same(hello.Key, s.cfg.token()) {
@@ -316,6 +323,12 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		c.releaseAll()
 	}()
 
+	if c.pc != "" {
+		if err := c.connectPeer(r.UserAgent()); err != nil {
+			c.closeWith(closeNoPeer, err.Error())
+			return
+		}
+	}
 	c.hello()
 	for {
 		// The phone pings every two seconds, so silence means it left. Without

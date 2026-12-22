@@ -17,7 +17,7 @@
 <body>
 <main id="app">
   <header>
-    <span id="led"></span><span id="pc">PhonePad</span><span id="status" role="status">Connecting…</span>
+    <span id="led"></span><button id="pc" aria-haspopup="dialog"><span id="pcname">PhonePad</span></button><span id="status" role="status">Connecting…</span>
     <button id="gear" aria-label="Settings"></button>
   </header>
 
@@ -109,10 +109,11 @@
   <div class="row"><button class="key" id="no">Cancel</button><button class="key red" id="yes"></button></div></dialog>
 
 <dialog id="library">
-  <div class="top"><h1 tabindex="-1" autofocus></h1><button class="key" id="closelib">Close</button></div>
+  <h1 tabindex="-1" autofocus></h1>
   <form id="site"><h2>Website</h2><input type="text" name="url" inputmode="url" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Address, like example.com" aria-label="Website address"><input type="text" name="name" maxlength="40" autocomplete="off" placeholder="Name" aria-label="Name"><button class="key">Add website</button><h2>Or an app</h2></form>
   <input type="search" id="find" placeholder="Search apps" aria-label="Search apps" autocomplete="off" autocorrect="off">
   <ul id="applist"></ul>
+  <div class="row"><button class="key" id="closelib">Close</button></div>
 </dialog>
 
 <dialog id="slot"><h1 tabindex="-1" autofocus></h1>
@@ -122,7 +123,6 @@
     <label class="set">Press Enter afterwards <input type="checkbox" id="thenenter"></label></div>
   <div data-for="keys"><div id="combo"></div><select id="combokey" aria-label="Key"></select></div>
   <label class="name">Name on the button<input type="text" id="label" maxlength="24" autocomplete="off"></label>
-  <div role="alert"></div>
   <div class="row"><button class="key danger" id="clearslot">Remove</button><button class="key" id="noedit">Cancel</button><button class="key" id="saveslot">Save</button></div></dialog>
 
 <dialog id="secure"><h1>Pointing needs a secure page</h1>
@@ -133,8 +133,21 @@
 <dialog id="sound" aria-labelledby="soundname">
   <h1 id="soundname">Play the PC's sound through</h1>
   <div id="outs" class="pick"></div>
-  <div role="alert"></div>
   <div class="row"><button class="key" id="nosound">Close</button></div>
+</dialog>
+
+<dialog id="devices" aria-labelledby="devname">
+  <h1 id="devname" tabindex="-1" autofocus>Which PC?</h1>
+  <div id="pcs" class="pick"></div>
+  <form id="addpc" hidden>
+    <h2>Add a PC</h2>
+    <p>Open PhonePad on the other PC first. Then choose it here and type the code it shows.</p>
+    <div id="found" class="pick"></div>
+    <label class="name">Address<input type="text" id="pcaddr" inputmode="url" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+    <label class="name">Six-digit code<input type="text" id="pcpin" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000 000"></label>
+    <button class="key full" id="pcadd">Add this PC</button>
+  </form>
+  <div class="row"><button class="key" id="addopen">Add a PC</button><button class="key" id="closedev">Close</button></div>
 </dialog>
 
 <div id="pair" hidden>

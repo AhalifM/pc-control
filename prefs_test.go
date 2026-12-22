@@ -13,7 +13,12 @@ func TestPrefsAreSharedAndKept(t *testing.T) {
 		t.Fatalf("prefs before any were set: %v", got)
 	}
 	say(a, `["a","prefs-set","{\"strip\":\"middle\",\"aim\":0.7,\"speed\":99,\"tap\":false}"]`, `["a","prefs-set","nope"]`)
-	next(t, a, "note") // the bad one is refused, after the good one was saved
+	if m := next(t, a, "prefs"); m["ok"] != true {
+		t.Fatalf("the good one: %v", m)
+	}
+	if m := next(t, a, "prefs"); m["ok"] != false || m["text"] == "" {
+		t.Fatalf("the bad one: %v", m)
+	}
 
 	b := dial(t, ts, s.cfg.token())
 	got := next(t, b, "hello")["prefs"].(map[string]any)

@@ -20,15 +20,13 @@ func (s *server) serveLink(w http.ResponseWriter, r *http.Request) {
 	id := r.Header.Get("X-Link")
 	var c *session
 	if id == "" {
-		var hello struct {
-			Key string `json:"k"`
-		}
+		var hello greeting
 		if len(batch) > 0 {
 			json.Unmarshal(batch[0], &hello)
 			batch = batch[1:]
 		}
 		id = newToken()
-		c = &session{srv: s, keys: map[string]bool{}, buttons: map[string][]string{}}
+		c = &session{srv: s, keys: map[string]bool{}, buttons: map[string][]string{}, link: id, pc: hello.PC, via: hello.Via}
 		// Checked and registered together, so an unpair cannot slip in between.
 		s.mu.Lock()
 		if !same(hello.Key, s.cfg.token()) {
@@ -40,6 +38,16 @@ func (s *server) serveLink(w http.ResponseWriter, r *http.Request) {
 		s.links[id] = c
 		c.idle = time.AfterFunc(s.linkIdle, func() { s.endLink(id) })
 		s.mu.Unlock()
+		if c.pc != "" {
+			c.linkMu.Lock()
+			err := c.connectPeer(r.UserAgent())
+			c.linkMu.Unlock()
+			if err != nil {
+				s.endLink(id)
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		}
 		c.hello()
 	} else {
 		s.mu.Lock()

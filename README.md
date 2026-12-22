@@ -30,6 +30,14 @@ Tap **Point** under the trackpad to use the phone like a laser pointer: aim the 
 
 Phones only share their motion sensors with HTTPS pages, so the first time, PhonePad moves to its secure page and the phone warns that the certificate isn't from a known company: your PC made it. Accept it, then add that page to the home screen in place of the old one. Some phones ask again after a while.
 
+## Several PCs
+
+Tap the PC's name at the top of the phone page to choose which PC you control. The PC the phone is paired with is the main one: it passes everything on to the others over an encrypted connection, so it has to be on, and the phone needs no other pairing, icon or certificate warning.
+
+To add one, run `PhonePad.exe` on it (the same version) and allow it in Windows Firewall. Then, on the phone, tap the PC's name, **Add a PC**, choose it and type the six-digit code it shows. Tap × twice to remove it.
+
+Shortcuts, favourites, apps and sound outputs are each PC's own; the page's settings stay the same everywhere. **Unpair all phones** on the other PC also shuts out the main one. The main PC keeps the keys to the others in its settings file.
+
 ## Your shortcuts
 
 The four buttons above the page names are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.

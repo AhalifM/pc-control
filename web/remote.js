@@ -8,6 +8,7 @@ const ICON = {
   keys:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
   pad:'<rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M4 15.5h16M12 15.5v5"/>',
   apps:'<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9h18M6.5 6.8h.01M9.5 6.8h.01"/>',
+  chevron:'<path d="m7 10 5 5 5-5"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   play:'<path d="M7 4.5v15l12-7.5z"/>', pause:'<path d="M8 5v14M16 5v14"/>',
   media:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
@@ -37,7 +38,11 @@ if ('stripLeft' in cfg) { if (cfg.stripLeft) cfg.strip = 'left'; delete cfg.stri
 const buzz = (ms = 8) => { if (cfg.buzz && navigator.vibrate) navigator.vibrate(ms); };
 
 // The key stays in the address so "Add to Home Screen" keeps the phone paired.
-const cameToPoint = location.hash === '#point'; // read before saveKey tidies the address
+const cameToPoint = location.hash.startsWith('#point'); // read before saveKey tidies the address
+// The PC being controlled: '' is the paired one. The secure page has its own
+// storage, so the choice travels there in the address.
+let target = cameToPoint ? location.hash.slice(7) : store.get('pc', ''), pcs = store.get('pcs', { me: '', list: [] }), mainPrefs = null;
+if (cameToPoint) store.set('pc', target);
 let key = new URLSearchParams(location.search).get('k') || store.get('key', '');
 const saveKey = k => { key = k; store.set('key', k); history.replaceState(null, '', '/?k=' + k); };
 if (key) saveKey(key);
@@ -53,13 +58,14 @@ const hosts = () => [location.host, SECURE ? '' : store.get('alt', '')].filter((
 class RequestSocket {
   constructor() { this.readyState = 0; this.queue = []; this.id = ''; setTimeout(() => { if (this.readyState) return; this.readyState = 1; this.onopen && this.onopen(); }); }
   send(text) { this.queue.push(text); this.pump(); }
-  close(code = 1000) { if (this.readyState === 3) return; this.readyState = 3; this.onclose && this.onclose({ code }); }
+  close(code = 1000, reason = '') { if (this.readyState === 3) return; this.readyState = 3; this.onclose && this.onclose({ code, reason }); }
   async pump() {
     if (this.busy || this.readyState !== 1 || !this.queue.length) return;
     this.busy = true; // one batch at a time, so commands can't overtake each other
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
     try {
       const r = await fetch('/api/link', { method: 'POST', headers: this.id ? { 'X-Link': this.id } : {}, body: '[' + this.queue.splice(0).join(',') + ']', signal: stop.signal });
+      if (r.status === 502) return this.close(4002, (await r.text()).trim());
       if (!r.ok) return this.close(r.status === 401 ? 4001 : 1006);
       this.id = r.headers.get('X-Link');
       for (const m of await r.json()) if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(m) });
@@ -83,35 +89,42 @@ function connect() {
   clearTimeout(retryTimer);
   if (!key) return askPair();
   if (ws) { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); }
-  live = false;
+  live = false; for (const w in waiting) answer(w, false, 'Lost the connection to the PC.');
   const list = hosts(), sock = ws = byRequest ? new RequestSocket() : new WebSocket(`${SECURE ? 'wss' : 'ws'}://${list[tries % list.length]}/ws`);
   let met = false;
-  const giveUp = setTimeout(() => sock.close(), 3500);
-  sock.onopen = () => sock.send(JSON.stringify({ k: key }));
+  const giveUp = setTimeout(() => sock.close(), target ? 4800 : 3500); // the PC needs time to reach the other one
+  sock.onopen = () => sock.send(JSON.stringify({ k: key, pc: target }));
   sock.onmessage = e => {
     const m = JSON.parse(e.data);
     if (Array.isArray(m)) { if (!m[1]) return; lastPong = performance.now(); $('#status').textContent = Math.max(1, Math.round(lastPong - pingAt)) + ' ms'; return; }
-    if (m.type === 'hello') {
+    if (m.type === 'pcs') gotPCs(m);
+    else if (m.type === 'hello') {
       clearTimeout(giveUp); tries = 0; lastPong = performance.now(); met = true;
       pcWidth = m.width || 1920; if (SECURE) store.set('byRequest', byRequest);
       if (m.shortcuts) showQuick(m.shortcuts);
-      serverPrefs = m.prefs;
-      $('#pc').textContent = m.name; document.title = m.name; store.set('alt', m.alt);
-      setLive(true, 'Connected'); syncPrefs(serverPrefs); hideToast('down'); ping(); refreshPage();
-    } else if (m.type === 'note') { const d = $('#slot[open],#sound[open]'); if (d) d.querySelector('[role=alert]').textContent = m.text; else toast(m.text); }
+      serverPrefs = target ? mainPrefs : m.prefs; // the page looks the same whichever PC it controls
+      $('#pcname').textContent = m.name; document.title = m.name; if (!target) store.set('alt', m.alt);
+      pcTrouble = '';
+      setLive(true, 'Connected'); syncPrefs(serverPrefs); hideToast('down'); ping(); refreshPage(); showPCs();
+    } else if (m.type === 'note') { if (!['slot', 'favs', 'output'].some(w => answer(w, false, m.text))) toast(m.text); }
+    else if (m.type === 'prefs') answer('prefs', m.ok, m.text)
+    else if (m.type === 'found') showFound(m.list);
+    else if (m.type === 'pcerr') answer('pc', false, m.text)
     else if (m.type === 'clip') gotClip(m.text);
     else if (m.type === 'windows') showWindows(m.list);
     else if (m.type === 'apps') { apps = m.list; gotApps = true; showLibrary(); showPick(); }
     else if (m.type === 'audio') gotOutputs(m);
-    else if (m.type === 'shortcuts') { showQuick(m.list); $('#slot').close(); toast('Saved. Hold a shortcut to change it.'); }
-    else if (m.type === 'favs') { favs = m.list; showFavs(); }
+    else if (m.type === 'shortcuts') { showQuick(m.list); answer('slot', true); }
+    else if (m.type === 'favs') { favs = m.list; showFavs(); answer('favs', true); }
     else if (m.type === 'icons') { Object.assign(icons, m.icons); paintIcons(); }
     else if (m.type === 'media') showMedia(m);
   };
   sock.onclose = e => {
     clearTimeout(giveUp);
     if (sock !== ws) return;
+    for (const w in waiting) answer(w, false, 'Lost the connection to the PC.');
     if (e.code === 4001) { setLive(false, 'Not paired'); store.del('key'); key = ''; history.replaceState(null, '', '/?'); return askPair(); }
+    if (e.code === 4002) { cantReach(e.reason); retryTimer = setTimeout(connect, 2500); return; }
     if (SECURE && !met) byRequest = !byRequest; // try the other way next
     setLive(false, 'Reconnecting…');
     if (!warnedDown && Date.now() - downSince > 7000) {
@@ -149,16 +162,45 @@ $('#pair form').onsubmit = async e => {
 
 // ---- Messages ----
 let toastTimer = 0, toastId = '';
-function toast(text, { action, run, stay, id = '' } = {}) {
+function toast(text, { action, run, stay, id = '', kind = '' } = {}) {
   const t = $('#toast'), b = t.querySelector('button');
   t.querySelector('span').textContent = text; toastId = id;
   b.hidden = !action; b.textContent = action || ''; b.onclick = () => { hideToast(); run && run(); };
+  t.dataset.kind = kind; ($$('dialog[open]').pop() || body).append(t); // a pop-up would cover it
   t.hidden = false; clearTimeout(toastTimer);
   if (!stay) toastTimer = setTimeout(hideToast, action ? 7500 : 3500);
 }
 function hideToast(id) { if (typeof id !== 'string' || id === toastId) $('#toast').hidden = true; }
 let sayTimer = 0;
 function say(text) { const s = $('#said'); s.textContent = text; s.classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => s.classList.remove('show'), 900); }
+
+// ---- Pop-ups: a bar that stays at the top, with a way out and what happened to a change ----
+for (const d of $$('dialog')) {
+  const bar = el('div', 'bar'), said = el('span', 'state'), x = el('button', 'exit'), why = el('p', 'why');
+  said.setAttribute('role', 'status'); why.hidden = true;
+  x.innerHTML = icon('close'); x.setAttribute('aria-label', 'Close'); x.onclick = () => { buzz(); d.close(); };
+  bar.append(d.querySelector('h1'), said, x, why); d.prepend(bar);
+  d.addEventListener('close', () => { if (d.open) return; mark(d); ($$('dialog[open]').pop() || body).append($('#toast')); }); // it can come late, after the next opening
+}
+const markTimers = new Map();
+// kind is busy, ok or bad; with none, the sign goes away.
+function mark(d, kind = '', text = '', why = '') {
+  const s = d.querySelector('.state'), w = d.querySelector('.why');
+  s.dataset.kind = kind; s.textContent = text; w.textContent = why; w.hidden = !why;
+  clearTimeout(markTimers.get(d)); if (kind === 'ok') markTimers.set(d, setTimeout(() => mark(d), 5000));
+}
+// A change waits here for the PC's answer, so "saved" is only said when it is true.
+const waiting = {};
+function waitFor(what, done, ms = 6000) {
+  if (waiting[what]) clearTimeout(waiting[what].timer);
+  waiting[what] = { done, timer: setTimeout(() => answer(what, false, 'No answer from the PC. Try again.'), ms) };
+  nudge();
+}
+function answer(what, ok, why = '') {
+  const w = waiting[what]; if (!w) return false;
+  clearTimeout(w.timer); delete waiting[what]; w.done(ok, why); return true;
+}
+const OFFLINE = 'Not connected to the PC.';
 
 // ---- Modifiers: tap for the next key, tap twice to lock ----
 const mods = {}; // name -> 'armed' | 'locked'
@@ -492,7 +534,7 @@ async function startPointing() {
 $('#aim').innerHTML = icon('aim') + 'Point';
 $('#aim').onclick = () => { buzz(); pointing ? setPointing(false) : startPointing(); };
 $('#nosecure').onclick = () => $('#secure').close();
-$('#gosecure').onclick = () => { savePrefs(); location.href = 'https://' + location.host + '/?k=' + key + '#point'; };
+$('#gosecure').onclick = () => { savePrefs(); location.href = 'https://' + location.host + '/?k=' + key + '#point' + target; };
 if (cameToPoint) toast('Secure page ready.', { action: 'Start pointing', run: startPointing, stay: true });
 
 const strip = $('#rail');
@@ -634,19 +676,24 @@ function showOutputs() {
   outButton.append(el('span', '', on ? on.name : outputs ? 'None connected' : 'Choose an output'));
   $('#outs').replaceChildren(...(outputs || []).map(o => {
     const b = el('button', '', o.name); b.setAttribute('aria-pressed', o.on);
-    b.onclick = () => { buzz(); nudge(); $('#sound [role=alert]').textContent = o.on || send('a', 'audio-set', o.id) ? '' : 'Not connected to the PC.'; if (o.on) $('#sound').close(); };
+    b.onclick = () => {
+      buzz(); if (o.on) return $('#sound').close();
+      const d = $('#sound'), bad = why => d.open ? mark(d, 'bad', 'Not changed', why) : toast('Sound output not changed. ' + why, { kind: 'bad' });
+      if (!send('a', 'audio-set', o.id)) return bad(OFFLINE);
+      mark(d, 'busy', 'Switching…');
+      waitFor('output', (ok, why) => { if (!ok) return bad(why); d.close(); toast('Sound now plays through ' + o.name, { kind: 'ok' }); }, 12000);
+    };
     return b;
   }));
   if (!on && !(outputs || []).length) $('#outs').append(el('p', '', outputs ? 'The PC has no sound output connected.' : 'Getting the list from the PC…'));
 }
 function gotOutputs(m) {
   outputs = m.list; showOutputs();
-  const on = outputs.find(o => o.on);
-  if (m.changed && on) { $('#sound').close(); toast('Sound now plays through ' + on.name); }
+  if (m.changed) answer('output', true);
 }
 outButton.onclick = () => {
-  buzz(); $('#sound [role=alert]').textContent = askOutputs() ? '' : 'Not connected to the PC.';
-  if (!$('#sound').open) $('#sound').showModal();
+  buzz(); mark($('#sound')); if (!$('#sound').open) $('#sound').showModal();
+  if (!askOutputs()) mark($('#sound'), 'bad', 'Offline', OFFLINE);
 };
 $('#nosound').onclick = () => $('#sound').close();
 showOutputs();
@@ -691,17 +738,20 @@ function showWindows(list) {
   }));
   if (!list.length) $('#wins').append(el('li', 'empty', 'No windows are open.'));
 }
-const launch = f => { if (f.url ? send('a', 'open', f.url) : send('launch', f.app)) { go('pad'); say('Opening ' + f.name); } else toast('Not connected to the PC.'); };
+const launch = f => { if (f.url ? send('a', 'open', f.url) : send('launch', f.app)) { go('pad'); say('Opening ' + f.name); } else toast(OFFLINE, { kind: 'bad' }); };
 function showFavs() {
   const add = el('button', 'add'); const plus = el('div', 'tile', '+'); add.append(plus, el('span', '', 'Add')); add.onclick = () => openLibrary(true);
   $('#favs').replaceChildren(...favs.map((f, i) => {
     const b = el('button'); b.append(tile(f.name, f.icon), el('span', '', f.name));
-    b.onclick = () => { buzz(); if (body.classList.contains('editing')) { b.disabled = true; saveFavs(favs.filter((_, j) => j !== i)); } else launch(f); };
+    b.onclick = () => { buzz(); if (body.classList.contains('editing')) { b.disabled = true; saveFavs(favs.filter((_, j) => j !== i), 'Removed ' + f.name); } else launch(f); };
     return b;
   }), add);
   $('#edit').hidden = !favs.length; if (!favs.length) setEditing(false);
 }
-const saveFavs = list => { if (!send('favs', list.map(({ name, app, url }) => ({ name, app, url })))) toast('Not connected to the PC.'); };
+function saveFavs(list, said) {
+  const done = (ok, why) => { if (!ok) showFavs(); toast(ok ? said : 'Favourites not changed. ' + why, { kind: ok ? 'ok' : 'bad' }); };
+  if (send('favs', list.map(({ name, app, url }) => ({ name, app, url })))) waitFor('favs', done); else done(false, OFFLINE);
+}
 function setEditing(on) { body.classList.toggle('editing', on); $('#edit').textContent = on ? 'Done' : 'Edit'; }
 $('#edit').onclick = () => setEditing(!body.classList.contains('editing'));
 
@@ -715,7 +765,7 @@ function showLibrary() {
   const q = $('#find').value.trim().toLowerCase(), list = apps.filter(a => a.name.toLowerCase().includes(q));
   $('#applist').replaceChildren(...list.map(a => {
     const li = el('li');
-    li.append(appRow(a.name, '', a.icon, () => { $('#library').close(); if (adding) saveFavs([...favs, { name: a.name, app: a.id }]); else launch({ name: a.name, app: a.id }); }));
+    li.append(appRow(a.name, '', a.icon, () => { $('#library').close(); if (adding) saveFavs([...favs, { name: a.name, app: a.id }], 'Added ' + a.name); else launch({ name: a.name, app: a.id }); }));
     return li;
   }));
   if (!list.length) $('#applist').append(el('li', 'empty', gotApps ? 'No app matches that.' : 'Getting the list from your PC…'));
@@ -727,7 +777,7 @@ $('#site').onsubmit = e => {
   e.preventDefault();
   const f = e.target.elements, url = f.url.value.trim(); if (!url) { f.url.focus(); return; }
   const name = f.name.value.trim() || url.replace(/^\w+:\/\//, '').replace(/^www\./, '').split(/[/.]/)[0];
-  $('#library').close(); saveFavs([...favs, { name: name[0].toUpperCase() + name.slice(1), url }]);
+  $('#library').close(); saveFavs([...favs, { name: name[0].toUpperCase() + name.slice(1), url }], 'Added ' + name[0].toUpperCase() + name.slice(1));
 };
 function refreshPage() {
   if (!live) return;
@@ -795,7 +845,7 @@ $('#type').innerHTML = icon('keyboard') + 'Keyboard';
 $('#type').onclick = () => { buzz(); if (body.classList.contains('typing')) { field.blur(); setTyping(false); return; } setTyping(true); resetLive(); field.focus(); };
 for (const [id, name, k] of [['copy', 'Copy', 'c'], ['paste', 'Paste', 'v']]) {
   const b = $('#' + id); b.innerHTML = icon(id) + name;
-  b.onclick = () => { buzz(); if (!send('k', k, ['ctrl'])) return toast('Not connected to the PC.'); say(name); if (k === 'v') resetLive(); };
+  b.onclick = () => { buzz(); if (!send('k', k, ['ctrl'])) return toast(OFFLINE, { kind: 'bad' }); say(name); if (k === 'v') resetLive(); };
 }
 // Pressing a button must not knock the aim off.
 for (const b of $$('#actions button,#quick')) b.addEventListener('touchstart', () => keepStill(350), { passive: true });
@@ -810,17 +860,20 @@ go(store.get('page', 'pad'));
 // Fit above the phone keyboard; iOS shrinks only the visual viewport.
 const vv = window.visualViewport;
 if (vv) {
-  const inset = el('div'); inset.style.cssText = 'position:fixed;top:0;width:0;height:env(safe-area-inset-top);visibility:hidden'; body.append(inset);
+  const inset = el('div'); inset.style.cssText = 'position:fixed;top:0;width:1px;height:env(safe-area-inset-top);visibility:hidden'; body.append(inset);
   const fit = () => {
     body.classList.toggle('kb', innerHeight - vv.height > 140);
     // Added to the home screen with a see-through status bar, the page starts
     // under that bar but is still shortened by it. iOS draws nothing in the
     // strip this leaves at the bottom, which already clears the home indicator.
-    body.classList.toggle('short', !!navigator.standalone && inset.offsetHeight > 0 && matchMedia('(orientation:portrait)').matches && screen.height - innerHeight >= inset.offsetHeight - 2);
+    // Icons added since the status bar style changed don't have it (WebKit bug 313800).
+    body.classList.toggle('short', !!navigator.standalone && inset.offsetHeight > 0 && matchMedia('(orientation:portrait)').matches && screen.height - vv.height >= inset.offsetHeight - 2);
     const a = $('#app'); a.style.height = vv.height + 'px'; a.style.top = vv.offsetTop + 'px';
     document.documentElement.style.setProperty('--see', vv.height + 'px');
   };
-  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); addEventListener('resize', fit); addEventListener('pageshow', fit);
+  // iOS can report the status bar's height only after the page has started.
+  new ResizeObserver(fit).observe(inset); fit();
 }
 
 // ---- Your own shortcuts, kept on the PC ----
@@ -842,7 +895,7 @@ function showQuick(list) {
 }
 function runQuick(i) {
   const s = quick[i];
-  if (!live) return toast('Not connected to the PC.');
+  if (!live) return toast(OFFLINE, { kind: 'bad' });
   if (s.kind === 'app') { send('a', 'shortcut-open', String(i)); toast('Opening ' + s.label); return; }
   if (s.kind === 'text') send('t', s.value); else press(s.value);
   resetLive();
@@ -886,7 +939,7 @@ $('#appfind').oninput = showPick;
 function editSlot(i) {
   slot = i; const s = quick[i] || {};
   $('#slot h1').textContent = (s.kind ? 'Change shortcut ' : 'New shortcut ') + (i + 1);
-  $('#slot [role=alert]').textContent = ''; $('#appfind').value = ''; $('#label').value = s.label || '';
+  mark($('#slot')); $('#appfind').value = ''; $('#label').value = s.label || '';
   pickedApp = s.kind === 'app' ? s.value : '';
   const text = s.kind === 'text' ? s.value : ''; $('#thenenter').checked = text.endsWith('\n'); $('#snippet').value = text.replace(/\n$/, '');
   pickedMods.clear(); $('#combokey').value = 'a';
@@ -897,10 +950,15 @@ function editSlot(i) {
   if (!$('#slot').open) $('#slot').showModal();
 }
 $('#noedit').onclick = () => $('#slot').close();
-const saveSlot = v => { if (!send('a', 'shortcut-set', JSON.stringify({ slot, ...v }))) $('#slot [role=alert]').textContent = 'Not connected to the PC.'; };
+function saveSlot(v) {
+  const d = $('#slot'), bad = why => d.open ? mark(d, 'bad', 'Not saved', why) : toast('Shortcut not saved. ' + why, { kind: 'bad' });
+  if (!send('a', 'shortcut-set', JSON.stringify({ slot, ...v }))) return bad(OFFLINE);
+  mark(d, 'busy', 'Saving…');
+  waitFor('slot', (ok, why) => { if (!ok) return bad(why); d.close(); toast(v.kind ? 'Shortcut saved. Hold it to change it.' : 'Shortcut removed', { kind: 'ok' }); });
+}
 $('#clearslot').onclick = () => saveSlot({ kind: '' });
 $('#saveslot').onclick = () => {
-  const bad = t => { $('#slot [role=alert]').textContent = t; };
+  const bad = t => mark($('#slot'), 'bad', 'Not saved', t);
   let label = $('#label').value.trim(), value = '';
   if (kind === 'app') { value = pickedApp; if (!value) return bad('Pick an app from the list.'); if (!label) label = (apps.find(a => a.id === value) || { name: 'App' }).name.slice(0, 24); }
   if (kind === 'text') { value = $('#snippet').value; if (!value) return bad('Write the text to type.'); if ($('#thenenter').checked) value += '\n'; if (!label) label = $('#snippet').value.trim().slice(0, 24) || 'Text'; }
@@ -916,11 +974,11 @@ clip.addEventListener('blur', () => setTimeout(() => body.classList.remove('send
 for (const b of $$('[data-clip]')) b.onclick = () => {
   buzz();
   const what = b.dataset.clip, text = clip.value;
-  if (what === 'get') { if (!send('a', 'clip-get')) toast('Not connected to the PC.'); return; }
+  if (what === 'get') { if (!send('a', 'clip-get')) toast(OFFLINE, { kind: 'bad' }); return; }
   if (!text) { clip.focus(); return; }
   if (text.length > 20000) { toast('That text is too long. Send up to 20,000 characters at a time.'); return; }
   const ok = what === 'type' ? send('t', text) : send('a', what === 'copy' ? 'clip-set' : 'open', text);
-  if (!ok) { toast('Not connected to the PC.'); return; }
+  if (!ok) { toast(OFFLINE, { kind: 'bad' }); return; }
   if (what === 'type') { clip.value = ''; toast('Typed on the PC'); }
 };
 function gotClip(text) {
@@ -931,37 +989,132 @@ const POWER = [['Lock', 'lock'], ['Screen off', 'screen-off'], ['Sleep', 'sleep'
 for (const [label, act, ask] of POWER) {
   const b = el('button', 'key' + (act === 'shutdown' || act === 'restart' ? ' danger' : ''), label);
   const go = () => {
-    if (!send('a', act)) return toast('Not connected to the PC.');
+    if (!send('a', act)) return toast(OFFLINE, { kind: 'bad' });
     if (act === 'restart' || act === 'shutdown') toast(act === 'restart' ? 'Restarting in 8 seconds' : 'Shutting down in 8 seconds', { action: 'Cancel', run: () => send('a', 'cancel-shutdown') });
   };
   b.onclick = () => {
     buzz(); if (!ask) return go();
-    const d = $('#confirm'); d.querySelector('h1').textContent = ask; d.querySelector('p').hidden = act === 'sleep';
+    const d = $('#confirm'); d.querySelector('h1').textContent = pcs.list.length ? ask.replace('the PC', nameOf(target)) : ask; d.querySelector('p').hidden = act === 'sleep';
     $('#yes').textContent = label; $('#yes').onclick = () => { d.close(); go(); }; d.showModal();
   };
   $('#power').append(b);
 }
 $('#no').onclick = () => $('#confirm').close();
 
+// ---- Which PC the phone controls ----
+// The paired PC passes everything on to the one chosen here.
+const nameOf = id => id ? (pcs.list.find(p => p.id === id) || { name: 'the other PC' }).name : pcs.me || 'the main PC';
+let pcTrouble = '', removing = '';
+function showPCs() {
+  $('#pcs').replaceChildren(...[{ id: '', name: pcs.me || 'Main PC' }, ...pcs.list].map(p => {
+    const row = el('div', 'pc'), b = el('button'), on = p.id === target;
+    b.append(el('b', '', p.name), el('small', '', on ? (live ? 'Controlling now' : pcTrouble || 'Connecting…') : p.id ? '' : 'Main PC'));
+    b.setAttribute('aria-pressed', on);
+    b.onclick = () => { buzz(); $('#devices').close(); if (!on || !live) switchPC(p.id); };
+    row.append(b);
+    if (p.id) {
+      const x = el('button', 'shut' + (removing === p.id ? ' sure' : ''));
+      if (removing === p.id) x.textContent = 'Remove'; else x.innerHTML = icon('close');
+      x.setAttribute('aria-label', 'Remove ' + p.name);
+      x.onclick = () => {
+        buzz();
+        if (removing !== p.id) { removing = p.id; setTimeout(() => { if (removing === p.id) { removing = ''; showPCs(); } }, 2500); return showPCs(); }
+        removing = ''; const d = $('#devices'), bad = why => mark(d, 'bad', 'Not removed', why);
+        if (!send('pc-remove', p.id)) bad('Not connected. Switch to ' + nameOf('') + ' first.');
+        else { mark(d, 'busy', 'Removing…'); waitFor('pc', (ok, why) => ok ? mark(d, 'ok', 'Removed') : bad(why)); }
+        showPCs();
+      };
+      row.append(x);
+    }
+    return row;
+  }));
+}
+function gotPCs(m) {
+  pcs = { me: m.me, list: m.list }; mainPrefs = m.prefs; store.set('pcs', pcs);
+  if (m.added) showAdd(false);
+  showPCs(); answer('pc', true);
+  if (target && !pcs.list.some(p => p.id === target)) switchPC('');
+}
+function switchPC(id) {
+  savePrefs();
+  for (const w in waiting) { clearTimeout(waiting[w].timer); delete waiting[w]; } // that PC's answers no longer matter
+  target = id; store.set('pc', id); pcTrouble = '';
+  // Everything on the page about the last PC would be wrong for this one.
+  for (const k in icons) delete icons[k];
+  for (const k in mods) delete mods[k];
+  apps = []; gotApps = false; favs = []; outputs = null; winsWas = ''; sure = '';
+  showMods(); showFavs(); showOutputs(); $('#wins').replaceChildren(); showQuick(quick.map(() => ({})));
+  $('#pcname').textContent = nameOf(id); hideToast();
+  setLive(false, 'Connecting…'); tries = 0; downSince = Date.now(); warnedDown = false;
+  connect();
+}
+function cantReach(why) {
+  pcTrouble = "Can't connect"; setLive(false, pcTrouble); showPCs();
+  if (!warnedDown) toast(why || "Can't reach " + nameOf(target) + '.', { id: 'down', stay: true, action: 'Use ' + nameOf(''), run: () => switchPC('') });
+  warnedDown = true;
+}
+function showAdd(on) {
+  $('#addpc').hidden = !on; $('#addopen').hidden = on; $('#pcadd').disabled = false;
+  if (on) { $('#pcaddr').value = $('#pcpin').value = ''; }
+}
+function showFound(list) {
+  const fresh = (list || []).filter(f => !pcs.list.some(p => p.name === f.name));
+  $('#found').replaceChildren(...fresh.map(f => {
+    const b = el('button', '', f.name); b.setAttribute('aria-pressed', false);
+    b.onclick = () => { buzz(); for (const o of $$('#found button')) o.setAttribute('aria-pressed', o === b); $('#pcaddr').value = f.host; $('#pcpin').focus(); };
+    return b;
+  }));
+  if (!fresh.length) $('#found').append(el('p', '', list ? 'No other PC found. Check that PhonePad is running there, or type its address.' : 'Looking for PCs…'));
+}
+$('#pc').insertAdjacentHTML('beforeend', icon('chevron'));
+$('#pc').onclick = () => { buzz(); showAdd(false); showPCs(); mark($('#devices')); $('#devices').showModal(); };
+$('#closedev').onclick = () => $('#devices').close();
+$('#addopen').onclick = () => { buzz(); showAdd(true); showFound(null); nudge(); if (send('pc-find')) mark($('#devices')); else mark($('#devices'), 'bad', 'Offline', 'Not connected. Switch to ' + nameOf('') + ' first.'); };
+$('#addpc').onsubmit = e => {
+  e.preventDefault();
+  const addr = $('#pcaddr').value.trim(), pin = $('#pcpin').value.replace(/\s/g, '');
+  const d = $('#devices'), bad = why => { $('#pcadd').disabled = false; mark(d, 'bad', 'Not added', why); };
+  if (!addr) return bad('Choose a PC or type its address.');
+  if (!/^\d{6}$/.test(pin)) return bad('Enter the six digits shown on that PC.');
+  if (!send('pc-add', addr, pin)) return bad(OFFLINE);
+  mark(d, 'busy', 'Pairing…'); $('#pcadd').disabled = true; $('#pcpin').blur();
+  waitFor('pc', (ok, why) => ok ? mark(d, 'ok', 'Added', 'Tap the new PC to control it.') : bad(why), 12000);
+};
+$('#pcname').textContent = target || pcs.me ? nameOf(target) : 'PhonePad';
+
 // ---- Settings ----
 $('#gear').innerHTML = icon('gear');
-$('#gear').onclick = () => $('#settings').showModal();
+$('#gear').onclick = () => { mark($('#settings')); $('#settings').showModal(); };
 $('#closeset').onclick = () => $('#settings').close();
 $('#buzzrow').hidden = !navigator.vibrate; $('#tickrow').hidden = !navigator.vibrate && !flick;
 // Not the editor: lifting the finger that held a shortcut would close it.
-for (const d of $$('dialog:not(#slot)')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+for (const d of $$('dialog:not(#slot):not(#devices)')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 // The PC keeps the settings, because the phone stores them separately for the
 // plain page, the secure page and the home screen.
 let unsaved = false, saveTimer = 0;
 const repaint = [];
-function savePrefs() { clearTimeout(saveTimer); if (unsaved && send('a', 'prefs-set', JSON.stringify(cfg))) unsaved = false; }
+let prefsAt = 0, prefsBad = false;
+function savePrefs() {
+  clearTimeout(saveTimer); if (!unsaved) return;
+  const d = $('#settings'), at = prefsAt;
+  const bad = why => { prefsBad = true; d.open ? mark(d, 'bad', 'Not saved', why) : toast('Settings not saved. ' + why, { kind: 'bad' }); };
+  // It stays unsaved until the PC says otherwise, so reconnecting tries again.
+  if (!send('a', 'prefs-set', JSON.stringify(cfg))) { if (at) bad('Not connected. This will save when the PC is back.'); return; }
+  waitFor('prefs', (ok, why) => {
+    if (!ok) return at && bad(why);
+    if (at !== prefsAt) return; // changed again since; that one is on its way
+    unsaved = false;
+    if (at && d.open) mark(d, 'ok', 'Saved'); else if (prefsBad) toast('Settings saved', { kind: 'ok' });
+    prefsBad = false;
+  });
+}
 function syncPrefs(p) {
   if (unsaved || (!p && store.get('cfg', null))) { unsaved = true; savePrefs(); return; } // changed here while offline, or from before the PC kept them
   if (!p) return;
   for (const k in cfg) if (k in p) cfg[k] = p[k];
   store.set('cfg', cfg); repaint.forEach(f => f());
 }
-function prefsChanged() { store.set('cfg', cfg); unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(savePrefs, 250); }
+function prefsChanged() { store.set('cfg', cfg); unsaved = true; prefsAt++; mark($('#settings'), 'busy', 'Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(savePrefs, 250); }
 function paintStrip() {
   for (const b of $$('#stripside button')) { const on = b.dataset.side === cfg.strip; b.setAttribute('aria-pressed', on); body.classList.toggle('strip' + b.dataset.side, on); }
 }
