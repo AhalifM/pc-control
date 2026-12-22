@@ -13,6 +13,8 @@ const ICON = {
   media:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
   more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   aim:'<circle cx="12" cy="12" r="6"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>',
+  copy:'<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 5.5A2.5 2.5 0 0 0 13 3H6a2.5 2.5 0 0 0-2.5 2.5v7A2.5 2.5 0 0 0 6 15"/>',
+  paste:'<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><rect x="9" y="2.5" width="6" height="4" rx="1.2"/><path d="M9 11.5h6M9 15.5h4"/>',
   gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
   left:'<path d="M19 12H5M11 6l-6 6 6 6"/>', right:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>', down:'<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -788,9 +790,15 @@ function view(v) {
 for (const b of $$('.switch button')) b.onclick = () => { buzz(); view(b.dataset.view); };
 view(store.get('view', ''));
 
-const setTyping = on => { body.classList.toggle('typing', on); $('#typing').hidden = !on; };
-$('#type').innerHTML = icon('keyboard');
-$('#type').onclick = () => { buzz(); setTyping(true); resetLive(); field.focus(); };
+const setTyping = on => { body.classList.toggle('typing', on); $('#typing').hidden = !on; $('#type').setAttribute('aria-pressed', on); };
+$('#type').innerHTML = icon('keyboard') + 'Keyboard';
+$('#type').onclick = () => { buzz(); if (body.classList.contains('typing')) { field.blur(); setTyping(false); return; } setTyping(true); resetLive(); field.focus(); };
+for (const [id, name, k] of [['copy', 'Copy', 'c'], ['paste', 'Paste', 'v']]) {
+  const b = $('#' + id); b.innerHTML = icon(id) + name;
+  b.onclick = () => { buzz(); if (!send('k', k, ['ctrl'])) return toast('Not connected to the PC.'); say(name); if (k === 'v') resetLive(); };
+}
+// Pressing a button must not knock the aim off.
+for (const b of $$('#actions button,#quick')) b.addEventListener('touchstart', () => keepStill(350), { passive: true });
 field.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== field && document.hasFocus()) setTyping(false); }, 150));
 $('#done').onclick = () => { field.blur(); setTyping(false); };
 // Pressing a key must not close the phone keyboard.
@@ -961,7 +969,7 @@ repaint.push(paintStrip); paintStrip();
 for (const b of $$('#stripside button')) b.onclick = () => { buzz(); cfg.strip = b.dataset.side; paintStrip(); prefsChanged(); };
 for (const i of $$('[data-set]')) {
   const k = i.dataset.set, box = i.type === 'checkbox', out = i.parentElement.querySelector('output');
-  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; if (flick) flick.style.display = cfg.ticks ? '' : 'none'; };
+  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; if (flick) flick.style.display = cfg.ticks ? '' : 'none'; body.classList.toggle('notap', !cfg.tap); };
   const fill = () => { box ? i.checked = cfg[k] : i.value = cfg[k]; paint(); };
   repaint.push(fill); fill();
   i.oninput = () => { cfg[k] = box ? i.checked : +i.value; paint(); prefsChanged(); };

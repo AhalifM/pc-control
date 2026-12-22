@@ -18,7 +18,7 @@
 <main id="app">
   <header>
     <span id="led"></span><span id="pc">PhonePad</span><span id="status" role="status">Connecting…</span>
-    <button id="aim" aria-pressed="false"></button><button id="gear" aria-label="Settings"></button>
+    <button id="gear" aria-label="Settings"></button>
   </header>
 
   <section id="pad-page" class="page">
@@ -27,10 +27,12 @@
       <div id="pad" aria-label="Trackpad"></div>
       <div id="zones"><button data-b="left"><b>Left click</b><span>Hold to drag</span></button><button data-b="right"><b>Right click</b></button></div>
       <div id="rail" aria-label="Scroll strip"><i></i></div>
+      <button id="pause" aria-pressed="false">Pause</button>
       <p id="hint">Slide to move. Tap to click.<br>Two fingers scroll or right-click.</p>
       <div id="said"></div>
     </div>
-    <div id="click"><button id="pause" aria-pressed="false">Pause</button><button data-b="left">Left</button><button id="type" aria-label="Type on the PC"></button><button data-b="right">Right</button></div>
+    <div id="click"><button data-b="left">Left</button><button data-b="right">Right</button></div>
+    <div id="actions"><button id="aim" aria-pressed="false"></button><button id="type" aria-pressed="false"></button><button id="copy"></button><button id="paste"></button></div>
     <div id="quick"></div>
     <div id="typing" hidden>
       <div id="mods"></div>

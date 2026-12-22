@@ -26,13 +26,13 @@ The strip on the right scrolls with one finger; the phone page's settings can mo
 
 ## Point
 
-Tap **Point** at the top of the phone page to use the phone like a laser pointer: aim the top of the phone at the screen and the cursor follows, with nothing to hold. The pad becomes two big areas for left and right click; hold one and aim to drag. The strip still scrolls. The cursor waits while you are on another page. Tap **Pause** to stop it, or hold it while you turn the phone back to a comfortable position. The phone's screen stays on while pointing. **Aiming speed** and **Aiming steadiness** are in the phone page's settings: more steadiness hides hand shake, less follows faster.
+Tap **Point** under the trackpad to use the phone like a laser pointer: aim the top of the phone at the screen and the cursor follows, with nothing to hold. The pad becomes two big areas for left and right click; hold one and aim to drag. The strip still scrolls. The cursor waits while you are on another page. Tap **Pause**, along the bottom of the pad, to stop it, or hold it while you turn the phone back to a comfortable position. The phone's screen stays on while pointing. **Aiming speed** and **Aiming steadiness** are in the phone page's settings: more steadiness hides hand shake, less follows faster.
 
 Phones only share their motion sensors with HTTPS pages, so the first time, PhonePad moves to its secure page and the phone warns that the certificate isn't from a known company: your PC made it. Accept it, then add that page to the home screen in place of the old one. Some phones ask again after a while.
 
 ## Your shortcuts
 
-The four buttons under the click buttons are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.
+The four buttons above the page names are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.
 
 ## Sound output
 
@@ -40,7 +40,7 @@ The four buttons under the click buttons are yours to set up: tap **+ Add**, the
 
 ## Pages
 
-- **Trackpad:** the lit button between Left and Right opens the phone's keyboard for live typing.
+- **Trackpad:** under the pad are Point, Keyboard (live typing with the phone's keyboard), Copy and Paste. Copy and Paste press Ctrl+C and Ctrl+V on the PC. Left and right buttons appear only when **Tap to click** is off.
 - **Keys:** shortcuts, or a keyboard with arrows, modifiers and F-keys.
 - **Apps:** favourites (apps and websites), every open window, and all installed apps. Tap a window to switch to it; tap its × twice to close it.
 - **Media:** what's playing, a volume slider, and video and slideshow buttons. Song titles need Windows 10 version 1809 or later and an app that reports them.
