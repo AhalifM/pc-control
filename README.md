@@ -26,7 +26,7 @@ The strip on the right scrolls with one finger. Ctrl, Shift, Alt and Win apply t
 
 ## Point
 
-Tap **Point** at the top of the phone page to use the phone like a laser pointer: hold the pad and aim the top of the phone at the screen. Lift your thumb to stop, and hold again to carry on from there. Tap to click; tap, then hold and aim, to drag. **Aiming speed** and **Aiming steadiness** are in the phone page's settings: more steadiness hides hand shake, less follows faster.
+Tap **Point** at the top of the phone page to use the phone like a laser pointer: aim the top of the phone at the screen and the cursor follows, with nothing to hold. The pad becomes two big areas for left and right click; hold one and aim to drag. The strip still scrolls. Tap **Pause** to stop the cursor, or hold it while you turn the phone back to a comfortable position. The phone's screen stays on while pointing. **Aiming speed** and **Aiming steadiness** are in the phone page's settings: more steadiness hides hand shake, less follows faster.
 
 Phones only share their motion sensors with HTTPS pages, so the first time, PhonePad moves to its secure page and the phone warns that the certificate isn't from a known company: your PC made it. Accept it, then add that page to the home screen in place of the old one. Some phones ask again after a while.
 

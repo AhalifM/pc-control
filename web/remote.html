@@ -57,6 +57,18 @@ header button{width:44px;height:44px;display:grid;place-items:center;color:var(-
 #strip{width:38px;border-radius:14px;background:var(--well);touch-action:none;position:relative;overflow:hidden}
 #strip i{position:absolute;inset:-20px 11px;background:repeating-linear-gradient(var(--pad-edge) 0 2px,transparent 2px 12px)}
 
+#zones{flex:1;display:none;gap:var(--gap);min-width:0}
+#zones button{flex:3;background:var(--pad);border:1px solid var(--pad-edge);border-radius:14px;touch-action:none;color:var(--dim);display:grid;place-content:center;gap:4px;padding:8px}
+#zones button+button{flex:2}
+#zones button.down{background:var(--well)}
+#zones b{color:var(--text);font-weight:600}
+.pointing #pad,.pointing #click [data-b=left],.pointing #click [data-b=right]{display:none}
+.pointing #zones{display:flex}
+#click #pause{display:none;color:var(--text);font-size:14px}
+.pointing #click #pause{display:block}
+.pointing #click{grid-template-columns:1fr 52px}
+#click #pause[aria-pressed=true]{background:var(--amber);color:#201500;border-color:transparent}
+
 #click{grid-area:click;display:grid;grid-template-columns:1fr 52px 1fr;gap:var(--gap)}
 #click button{height:50px;background:var(--pad);border:1px solid var(--pad-edge);border-radius:10px;touch-action:none;color:var(--dim);font-size:13px}
 #click button.down{background:var(--well)}
@@ -168,9 +180,10 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
     <button id="aim" aria-pressed="false"></button><button id="gear" aria-label="Settings"></button></header>
   <div id="padrow">
     <div id="pad" aria-label="Trackpad"><p id="hint"><span>Slide to move, tap to click.</span><span>Two fingers scroll or right-click.</span></p><div id="said"></div></div>
+    <div id="zones"><button data-b="left"><b>Left click</b><span>Hold to drag</span></button><button data-b="right"><b>Right click</b></button></div>
     <div id="strip" aria-label="Scroll strip"><i></i></div>
   </div>
-  <div id="click"><button data-b="left">Left</button><button data-b="middle" aria-label="Middle click"><i></i></button><button data-b="right">Right</button></div>
+  <div id="click"><button id="pause" aria-pressed="false">Pause</button><button data-b="left">Left</button><button data-b="middle" aria-label="Middle click"><i></i></button><button data-b="right">Right</button></div>
   <div id="deck" hidden>
     <section id="typing" hidden>
       <div id="mods"></div>
@@ -206,7 +219,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <p style="color:var(--dim)">Hold a shortcut to change it, or pick one here.</p>
   <div class="grid" id="editlist" style="margin-top:8px"></div>
   <h2>Pointing</h2>
-  <p style="color:var(--dim)">Turn on Point, then hold the pad and aim the top of the phone at the screen. Lift your thumb to stop, and hold again to carry on from there. Tap: click. Tap, then hold and aim: drag. Two fingers still scroll.</p>
+  <p style="color:var(--dim)">Turn on Point and aim the top of the phone at the screen: the cursor follows until you turn it off. Press the big areas to click, or hold one and aim to drag. The strip on the right scrolls. If your aim drifts off, hold Pause, turn the phone back to a comfortable position and let go. Tap Pause to stop the cursor for longer.</p>
   <h2>Trackpad gestures</h2>
   <p style="color:var(--dim)">Two-finger tap: right-click. Three-finger tap: middle click. Tap, then hold and slide: drag. Pinch: zoom. Three fingers sideways: switch apps, up: all windows, down: desktop. Four fingers sideways: switch desktops.</p>
   <div class="row"><button class="key" id="forget">Unpair this phone</button><button class="key" id="closeset" autofocus>Done</button></div>
@@ -466,7 +479,7 @@ pad.addEventListener('touchstart', e => {
     // The button from the last tap is still down: sliding now drags.
     if (tapHeld) { clearTimeout(tapTimer); g.grab = true; }
   }
-  g.max = Math.max(g.max, ts.length); g.n = ts.length;
+  g.max = Math.max(g.max, ts.length);
   if (g.mode === 'drag') { g.last = measure([ts[0]]); return; }
   if (g.grab && ts.length > 1) { g.grab = false; letGoTap(); }
   if (g.mode === 'move' || g.mode === '') { g.mode = ''; g.base = g.last = measure(ts); }
@@ -483,7 +496,6 @@ pad.addEventListener('touchmove', e => {
     if (n < g.max) return;
     const tx = c.x - g.base.x, ty = c.y - g.base.y, far = Math.hypot(tx, ty);
     if (n === 1) {
-      if (pointing) return; // holding, not sliding, is what starts an aim
       if (far < 6 && !(c.t - g.t0 > 180 && far > 1.5)) return;
       if (g.grab) { g.mode = 'drag'; say('Dragging'); buzz(15); } else g.mode = 'move';
     } else if (n === 2) {
@@ -502,7 +514,7 @@ pad.addEventListener('touchmove', e => {
     g.last = c; return;
   }
 
-  if ((g.mode === 'move' && n === 1) || g.mode === 'drag') { if (!pointing) movePointer(dx, dy, dt); }
+  if ((g.mode === 'move' && n === 1) || g.mode === 'drag') movePointer(dx, dy, dt);
   else if (g.mode === 'scroll' && n === 2) {
     const side = Math.abs(dx) > Math.abs(dy) * 2, sx = side ? dx : 0, sy = side ? 0 : dy;
     scrollBy(sx, sy);
@@ -520,7 +532,7 @@ pad.addEventListener('touchmove', e => {
 function endTouch(e, cancelled) {
   e.preventDefault();
   if (!g) return;
-  const left = e.targetTouches; g.n = left.length;
+  const left = e.targetTouches;
   if (g.mode === 'drag' && left.length) { g.last = measure([left[0]]); return; }
   if (left.length) {
     if (g.mode === 'scroll') { if (now() - g.last.t < 45 && Math.hypot(g.vx, g.vy) > .25) glide(g.vx, g.vy); g.mode = 'done'; }
@@ -544,8 +556,8 @@ function endTouch(e, cancelled) {
 pad.addEventListener('touchend', e => endTouch(e, false), { passive: false });
 pad.addEventListener('touchcancel', e => endTouch(e, true), { passive: false });
 
-// ---- Pointing: aim the phone while holding the pad ----
-let pointing = false, sensor = null, heard = 0, aimLast = null, aimT = 0;
+// ---- Pointing: the cursor follows the phone until it is paused or turned off ----
+let pointing = false, paused = false, stillUntil = 0, awake = null, waking = false, sensor = null, heard = 0, aimLast = null, aimT = 0;
 const DEG = 180 / Math.PI, glideCarry = carry();
 
 // One Euro filter: steady when the hand is still, quick when it moves. These
@@ -575,9 +587,9 @@ function aimed(ax, ay) {
   if (rawTurn !== null) turned += (turn - rawTurn + 540) % 360 - 180;
   rawTurn = turn;
   const at = [smoothX(turned, dt), smoothY(tilt, dt)], from = aimLast; aimLast = at;
-  // A short wait keeps the jolt of a tap from moving the cursor off its target.
-  if (g && g.mode === '' && g.max === 1 && heard - g.t0 > 150) { g.mode = g.grab ? 'drag' : 'move'; if (g.grab) { say('Dragging'); buzz(15); } }
-  if (!from || !g || !(g.mode === 'drag' || (g.mode === 'move' && g.n === 1))) return;
+  if (!from || paused || heard < stillUntil || open === 'typing' || body.classList.contains('sending') || $('dialog[open]')) return;
+  // Slower than any hand: the sensor drifting while the phone lies on a table.
+  if (Math.hypot(at[0] - from[0], at[1] - from[1]) / dt < .12) return;
   const scale = pcWidth / 35 * cfg.aim; // a 35 degree turn crosses the main screen
   const [px, py] = glideCarry((from[0] - at[0]) * scale, (from[1] - at[1]) * scale);
   if (px || py) send('g', px, py);
@@ -603,15 +615,41 @@ function listen() {
 }
 function setPointing(on) {
   if (on === pointing) return;
-  pointing = on; heard = 0; aimLast = null;
-  $('#aim').setAttribute('aria-pressed', on);
-  const [a, b] = $$('#hint span');
-  a.textContent = on ? 'Hold here and aim the phone at the screen.' : 'Slide to move, tap to click.';
-  b.textContent = on ? 'Tap to click. Tap, then hold, to drag.' : 'Two fingers scroll or right-click.';
-  $('#hint').classList.remove('gone');
+  pointing = on; heard = 0; aimLast = null; setPaused(false); keepStill(400);
+  $('#aim').setAttribute('aria-pressed', on); body.classList.toggle('pointing', on);
+  for (const b of $$('[data-b].down')) { b.classList.remove('down'); release(b.dataset.b); }
   if (!on) { removeEventListener('deviceorientation', onTilt); if (sensor) { sensor.stop(); sensor = null; } return; }
   listen();
   setTimeout(() => { if (pointing && !heard) { setPointing(false); toast("This phone isn't sharing its motion sensors with the browser."); } }, 1500);
+}
+// The jolt of a tap must not move the cursor off its target.
+function keepStill(ms) { stillUntil = now() + ms; }
+function setPaused(on) {
+  paused = on;
+  $('#pause').setAttribute('aria-pressed', on); $('#pause').textContent = on ? 'Paused. Tap to carry on' : 'Pause';
+  keepAwake();
+}
+// With nothing touching the screen, the phone would lock while pointing.
+async function keepAwake() {
+  const want = () => pointing && !paused && document.visibilityState === 'visible';
+  if (!want()) { if (awake) { awake.release().catch(() => {}); awake = null; } return; }
+  if (awake || waking || !navigator.wakeLock) return;
+  waking = true; // so two calls can't take two locks and leave one behind
+  try {
+    const lock = awake = await navigator.wakeLock.request('screen');
+    lock.addEventListener('release', () => { if (awake === lock) awake = null; });
+  } catch { awake = null; }
+  waking = false;
+  if (awake && !want()) keepAwake();
+}
+addEventListener('visibilitychange', keepAwake);
+{
+  // A tap pauses until the next tap; holding pauses only while held.
+  const b = $('#pause'); let at = 0, was = false;
+  const up = e => { e.preventDefault(); if (!at) return; const held = now() - at > 350; at = 0; setPaused(held ? false : !was); keepStill(150); };
+  b.addEventListener('touchstart', e => { e.preventDefault(); buzz(); at = now(); was = paused; setPaused(true); }, { passive: false });
+  b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+  b.addEventListener('click', () => setPaused(!paused)); // mouse and screen readers
 }
 async function startPointing() {
   if (!window.isSecureContext) { $('#addr').textContent = 'https://' + location.host; $('#secure').showModal(); return; }
@@ -639,9 +677,9 @@ strip.addEventListener('touchmove', e => {
 }, { passive: false });
 strip.addEventListener('touchend', () => { if (now() - st < 45 && Math.abs(sv) > .25) glide(0, sv); });
 
-for (const b of $$('#click button')) {
-  const name = b.dataset.b, up = e => { e.preventDefault(); if (b.classList.contains('down')) { b.classList.remove('down'); release(name); } };
-  b.addEventListener('touchstart', e => { e.preventDefault(); stopGlide(); letGoTap(); b.classList.add('down'); press1(name); }, { passive: false });
+for (const b of $$('[data-b]')) {
+  const name = b.dataset.b, up = e => { e.preventDefault(); if (b.classList.contains('down')) { b.classList.remove('down'); release(name); keepStill(200); } };
+  b.addEventListener('touchstart', e => { e.preventDefault(); stopGlide(); letGoTap(); keepStill(180); b.classList.add('down'); press1(name); }, { passive: false });
   b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
   b.addEventListener('click', () => clickOnce(name)); // mouse and screen readers
 }
