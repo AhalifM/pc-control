@@ -35,7 +35,7 @@ button{border:0;background:none;touch-action:manipulation;cursor:pointer}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 
 #app{position:fixed;left:0;right:0;top:0;height:100%;display:grid;gap:var(--gap);
-  grid-template:"head" auto "pad" minmax(0,1fr) "click" auto "deck" auto "tabs" auto "quick" auto / minmax(0,1fr);
+  grid-template:"head" auto "pad" minmax(0,1fr) "click" auto "quick" auto "deck" auto "tabs" auto / minmax(0,1fr);
   padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(10px,env(safe-area-inset-left))}
 
 header{grid-area:head;display:flex;align-items:center;gap:9px;height:44px;padding-left:4px}
@@ -63,6 +63,7 @@ header button{width:44px;height:44px;display:grid;place-items:center;color:var(-
 .stripmiddle #said{left:25%}
 .stripmiddle.pointing #zones{gap:calc(38px + 2*var(--gap))}
 .stripmiddle.pointing #zones button{flex:1 1 0;min-width:0}
+#strip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;touch-action:none;-webkit-tap-highlight-color:transparent}
 #strip i{position:absolute;inset:-20px 11px;background:repeating-linear-gradient(var(--pad-edge) 0 2px,transparent 2px 12px)}
 
 #zones{flex:1;display:none;gap:var(--gap);min-width:0}
@@ -122,7 +123,7 @@ nav{grid-area:tabs;display:grid;grid-template-columns:repeat(5,1fr);height:56px}
 nav button{display:grid;place-items:center;align-content:center;gap:3px;font-size:12px;color:var(--dim);border-radius:10px}
 nav button[aria-expanded=true]{color:var(--text);background:var(--well)}
 
-#quick{grid-area:quick;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);padding-bottom:4px}
+#quick{grid-area:quick;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
 #quick .key{height:50px;font-size:13px;overflow:hidden;touch-action:manipulation}
 #quick .key span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 #quick .key.empty{background:none;border:1.5px dashed var(--pad-edge);color:var(--dim);font-size:13px}
@@ -130,6 +131,8 @@ nav button[aria-expanded=true]{color:var(--text);background:var(--well)}
 .kb #app,.short #app{padding-bottom:6px}
 
 .typing #deck{height:auto}
+/* While typing, the shortcuts sit right above the phone's keyboard. */
+.typing #app{grid-template-areas:"head" "pad" "click" "deck" "tabs" "quick"}
 .typing nav,.typing header,.sending #click,.sending header,.sending nav,.sending #quick{display:none}
 .typing #app,.sending #app{padding-top:max(8px,env(safe-area-inset-top))}
 
@@ -198,6 +201,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
     <div id="strip" aria-label="Scroll strip"><i></i></div>
   </div>
   <div id="click"><button id="pause" aria-pressed="false">Pause</button><button data-b="left">Left</button><button data-b="middle" aria-label="Middle click"><i></i></button><button data-b="right">Right</button></div>
+  <div id="quick"></div>
   <div id="deck" hidden>
     <section id="typing" hidden>
       <div id="mods"></div>
@@ -215,7 +219,6 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
     </section>
   </div>
   <nav></nav>
-  <div id="quick"></div>
 </main>
 
 <div id="toast" role="status" hidden><span></span><button hidden></button></div>
@@ -231,6 +234,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <label class="set">Page follows your fingers <input type="checkbox" data-set="natural"></label>
   <label class="set">Tap to click <input type="checkbox" data-set="tap"></label>
   <label class="set" id="buzzrow">Vibrate on tap <input type="checkbox" data-set="buzz"></label>
+  <label class="set" id="tickrow">Vibrate while scrolling <input type="checkbox" data-set="ticks"></label>
   <h2>Your shortcuts</h2>
   <p style="color:var(--dim)">Hold a shortcut to change it, or pick one here.</p>
   <div class="grid" id="editlist" style="margin-top:8px"></div>
@@ -303,7 +307,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('pp.' + k); } catch {} },
 };
-const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, strip: 'right', tap: true, buzz: true }, store.get('cfg', {}));
+const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, strip: 'right', tap: true, buzz: true, ticks: true }, store.get('cfg', {}));
 if ('stripLeft' in cfg) { if (cfg.stripLeft) cfg.strip = 'left'; delete cfg.stripLeft; } // saved before there was a middle
 const buzz = (ms = 8) => { if (cfg.buzz && navigator.vibrate) navigator.vibrate(ms); };
 
@@ -472,6 +476,24 @@ function scrollBy(dx, dy) {
   const f = 2.4 * cfg.scroll * (cfg.natural ? 1 : -1);
   const [x, y] = wheelCarry(-dx * f, dy * f);
   if (x || y) send('s', x, y);
+  scrollTick(Math.abs(dx) > Math.abs(dy) ? dx : dy);
+}
+// A tick for every bit scrolled. iPhones have no vibration for web pages; they
+// only tick when a finger drags across a switch. So an invisible switch covers
+// the strip, and hopping it to the other side of the finger makes one tick on
+// the finger's next move. Clicking it from here does nothing since iOS 26.5.
+const TICK_PX = 24, TICK_MS = 45, SWITCH_READY = 260; // iOS starts following the finger after 200 ms
+const flick = !navigator.vibrate && 'switch' in HTMLInputElement.prototype ? el('input') : null;
+let ticked = 0, tickTime = 0, flickAt = 0, flickOn = false, flickAway = false;
+const hopFlick = () => { flickAway = true; flick.style.transform = `translateX(${flickOn ? -9999 : 9999}px)`; };
+function scrollTick(px) {
+  if (!cfg.ticks) return;
+  ticked += px;
+  const t = now();
+  if (Math.abs(ticked) < TICK_PX || t - tickTime < TICK_MS) return;
+  if (flick) { if (!flickAt || t < flickAt) return; flickOn = !flickOn; hopFlick(); }
+  else if (navigator.vibrate) navigator.vibrate(8);
+  ticked %= TICK_PX; tickTime = t;
 }
 function glide(vx, vy) {
   let last = now();
@@ -695,9 +717,21 @@ if (cameToPoint) toast('Secure page ready.', { action: 'Start pointing', run: st
 
 const strip = $('#strip');
 let sy = 0, st = 0, sv = 0, sOff = 0;
-strip.addEventListener('touchstart', e => { e.preventDefault(); stopGlide(); sy = e.targetTouches[0].clientY; st = now(); sv = 0; }, { passive: false });
+if (flick) {
+  flick.type = 'checkbox'; flick.setAttribute('switch', ''); flick.setAttribute('aria-hidden', 'true'); flick.tabIndex = -1;
+  strip.append(flick);
+  const rest = () => { flickAt = 0; flickAway = false; flick.style.transform = ''; };
+  strip.addEventListener('touchend', rest); strip.addEventListener('touchcancel', rest);
+}
+strip.addEventListener('touchstart', e => {
+  ticked = 0;
+  // Cancelling the touch would stop the switch from following it.
+  if (e.target === flick) { flickAt = now() + SWITCH_READY; flickOn = flick.checked; } else e.preventDefault();
+  stopGlide(); sy = e.targetTouches[0].clientY; st = now(); sv = 0;
+}, { passive: false });
 strip.addEventListener('touchmove', e => {
-  e.preventDefault();
+  if (e.target !== flick) e.preventDefault();
+  else if (flickAt && !flickAway && now() >= flickAt) hopFlick(); // out of the way until a tick is due
   const y = e.targetTouches[0].clientY, t = now(), d = y - sy;
   scrollBy(0, d); sv = sv * .6 + d / Math.max(t - st, 1) * .4; sy = y; st = t;
   sOff = (sOff + d) % 12; strip.firstChild.style.transform = `translateY(${sOff}px)`;
@@ -845,7 +879,7 @@ for (const [id, label, ic] of TABS) {
 field.addEventListener('blur', () => setTimeout(() => { if (open === 'typing' && document.activeElement !== field && document.hasFocus()) show(''); }, 150));
 $('#done').onclick = () => { field.blur(); show(''); };
 // Pressing a key must not close the phone keyboard.
-document.addEventListener('mousedown', e => { if (!e.target.closest('input,textarea,dialog,#pair,#done')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (!e.target.closest('input:not([switch]),textarea,dialog,#pair,#done')) e.preventDefault(); });
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
 document.addEventListener('gesturestart', e => e.preventDefault());
 show(store.get('tab', ''));
@@ -990,7 +1024,7 @@ $('#no').onclick = () => $('#confirm').close();
 $('#gear').innerHTML = icon('gear');
 $('#gear').onclick = () => $('#settings').showModal();
 $('#closeset').onclick = () => $('#settings').close();
-$('#buzzrow').hidden = !navigator.vibrate;
+$('#buzzrow').hidden = !navigator.vibrate; $('#tickrow').hidden = !navigator.vibrate && !flick;
 // Not the editor: lifting the finger that held a shortcut would close it.
 for (const d of $$('dialog:not(#edit)')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 // The PC keeps the settings, because the phone stores them separately for the
@@ -1012,7 +1046,7 @@ repaint.push(paintStrip); paintStrip();
 for (const b of $$('#stripside button')) b.onclick = () => { buzz(); cfg.strip = b.dataset.side; paintStrip(); prefsChanged(); };
 for (const i of $$('[data-set]')) {
   const k = i.dataset.set, box = i.type === 'checkbox', out = i.parentElement.querySelector('output');
-  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; };
+  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; if (flick) flick.style.display = cfg.ticks ? '' : 'none'; };
   const fill = () => { box ? i.checked = cfg[k] : i.value = cfg[k]; paint(); };
   repaint.push(fill); fill();
   i.oninput = () => { cfg[k] = box ? i.checked : +i.value; paint(); prefsChanged(); };

@@ -17,12 +17,22 @@ func TestPrefsAreSharedAndKept(t *testing.T) {
 
 	b := dial(t, ts, s.cfg.token())
 	got := next(t, b, "hello")["prefs"].(map[string]any)
-	if got["strip"] != "middle" || got["aim"] != 0.7 || got["speed"] != 2.5 || got["tap"] != false || got["natural"] != true {
+	if got["strip"] != "middle" || got["aim"] != 0.7 || got["speed"] != 2.5 || got["tap"] != false || got["natural"] != true || got["ticks"] != true {
 		t.Fatalf("%v", got)
 	}
 	again, err := loadConfig(s.cfg.path)
 	if err != nil || again.prefs() == nil || again.prefs().Strip != "middle" {
 		t.Fatalf("not kept: %+v %v", again.prefs(), err)
+	}
+}
+
+func TestScrollTicksCanBeTurnedOff(t *testing.T) {
+	s, _, _ := start(t)
+	if err := s.cfg.setPrefs(`{"ticks":false}`); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := loadConfig(s.cfg.path); err != nil || *again.prefs().Ticks {
+		t.Fatal("still on", err)
 	}
 }
 
@@ -33,7 +43,7 @@ func TestOldStripChoiceIsKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		c, err := loadConfig(p)
-		if err != nil || c.prefs() == nil || c.prefs().Strip != want {
+		if err != nil || c.prefs() == nil || c.prefs().Strip != want || !*c.prefs().Ticks {
 			t.Errorf("%s: %+v %v, want %s", old, c.prefs(), err, want)
 		}
 	}

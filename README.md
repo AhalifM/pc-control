@@ -22,7 +22,7 @@ PhonePad sits in the system tray. Right-click the icon to show the code again, s
 | Three fingers sideways / up / down | Switch apps / all windows / desktop |
 | Four fingers sideways | Switch desktops |
 
-The strip on the right scrolls with one finger; the phone page's settings can move it to the left or the middle. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
+The strip on the right scrolls with one finger; the phone page's settings can move it to the left or the middle. The phone ticks as you scroll; on an iPhone (iOS 18 or later) only while a finger is on the strip. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
 
 ## Point
 
@@ -32,7 +32,7 @@ Phones only share their motion sensors with HTTPS pages, so the first time, Phon
 
 ## Your shortcuts
 
-The four buttons at the bottom are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.
+The four buttons under the click buttons are yours to set up: tap **+ Add**, then choose an app to open on the PC, text to type wherever the cursor is, or keys to press. Hold a button to change it. They stay above the phone's keyboard while you type, and are saved on the PC, unencrypted, so don't put passwords in them.
 
 ## Sound output
 

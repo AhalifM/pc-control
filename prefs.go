@@ -17,6 +17,7 @@ type prefs struct {
 	Strip   string  `json:"strip"` // left, middle or right
 	Tap     bool    `json:"tap"`
 	Buzz    bool    `json:"buzz"`
+	Ticks   *bool   `json:"ticks"` // vibrate while scrolling; on unless turned off
 
 	StripLeft bool `json:"stripLeft,omitempty"` // from before there was a middle
 }
@@ -32,6 +33,10 @@ func (p *prefs) tidy() {
 		}
 	}
 	p.StripLeft = false
+	if p.Ticks == nil {
+		on := true
+		p.Ticks = &on
+	}
 }
 
 // prefs is nil until a phone has changed a setting.
