@@ -56,6 +56,13 @@ header button{width:44px;height:44px;display:grid;place-items:center;color:var(-
 #said.show{opacity:1}
 #strip{width:38px;border-radius:14px;background:var(--well);touch-action:none;position:relative;overflow:hidden}
 .stripleft #strip{order:-1}
+/* In the middle it lies over the trackpad: a slide that starts on the pad can cross it. */
+#padrow{position:relative}
+.stripmiddle #strip{position:absolute;top:0;bottom:0;left:50%;margin-left:-19px;border:1px solid var(--pad-edge)}
+.stripmiddle #pad p{right:calc(50% + 19px)}
+.stripmiddle #said{left:25%}
+.stripmiddle.pointing #zones{gap:calc(38px + 2*var(--gap))}
+.stripmiddle.pointing #zones button{flex:1 1 0;min-width:0}
 #strip i{position:absolute;inset:-20px 11px;background:repeating-linear-gradient(var(--pad-edge) 0 2px,transparent 2px 12px)}
 
 #zones{flex:1;display:none;gap:var(--gap);min-width:0}
@@ -132,15 +139,21 @@ dialog h1{font-size:19px;margin-bottom:12px;text-wrap:balance}
 dialog .row{display:flex;gap:var(--gap);margin-top:16px}
 dialog .row .key{flex:1;min-height:48px;font-size:15px}
 #edit{margin:calc(8px + env(safe-area-inset-top)) auto auto;width:calc(100% - 16px);max-height:calc(var(--see,100vh) - 16px - env(safe-area-inset-top));border-radius:18px;padding-bottom:18px}
-#edit .kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--well);border-radius:10px;padding:4px;margin-bottom:14px}
-#edit .kinds button{min-height:40px;border-radius:7px;font-size:14px;color:var(--dim)}
-#edit .kinds button[aria-pressed=true]{background:var(--cap);color:var(--cap-text)}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--well);border-radius:10px;padding:4px;margin-bottom:14px}
+.kinds button{min-height:40px;border-radius:7px;font-size:14px;color:var(--dim)}
+.kinds button[aria-pressed=true]{background:var(--cap);color:var(--cap-text)}
 #edit label.name{display:block;margin-top:14px;font-size:13px;color:var(--dim)}
 #edit label.name input{margin-top:5px;color:var(--text)}
-#apps{height:min(230px,32vh);margin-top:8px;background:var(--well);border-radius:var(--r);overflow-y:auto;overscroll-behavior:contain}
-#apps button{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border-bottom:1px solid var(--chassis)}
-#apps button[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
-#apps p{padding:14px 12px;color:var(--dim)}
+.pick{margin-top:8px;background:var(--well);border-radius:var(--r);overflow-y:auto;overscroll-behavior:contain}
+#apps{height:min(230px,32vh)}
+#outs button{min-height:52px;font-size:15px}
+#outs button:last-child{border:0}
+#output{width:100%;min-height:48px;justify-content:start;gap:10px;padding:4px 14px;touch-action:pan-y}
+#output span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sound [role=alert]{color:var(--danger);min-height:1.4em;margin-top:8px}
+.pick button{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border-bottom:1px solid var(--chassis)}
+.pick button[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
+.pick p{padding:14px 12px;color:var(--dim)}
 #combo{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);margin-bottom:var(--gap)}
 #combo .key[aria-pressed=true]{background:#5fe08a;color:#0c1a11}
 #edit select{width:100%;height:46px;font-size:16px;color:var(--text);background:var(--well);border:1px solid var(--pad-edge);border-radius:var(--r);padding:0 10px}
@@ -213,7 +226,8 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <label class="set">Aiming speed <output></output><input type="range" data-set="aim" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Aiming steadiness <output></output><input type="range" data-set="steady" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Scroll speed <output></output><input type="range" data-set="scroll" min="0.4" max="2.5" step="0.1"></label>
-  <label class="set">Scroll strip on the left <input type="checkbox" data-set="stripLeft"></label>
+  <p id="stripname" style="margin:12px 0 6px">Scroll strip</p>
+  <div class="kinds" id="stripside" role="group" aria-labelledby="stripname"><button data-side="left">Left</button><button data-side="middle">Middle</button><button data-side="right">Right</button></div>
   <label class="set">Page follows your fingers <input type="checkbox" data-set="natural"></label>
   <label class="set">Tap to click <input type="checkbox" data-set="tap"></label>
   <label class="set" id="buzzrow">Vibrate on tap <input type="checkbox" data-set="buzz"></label>
@@ -221,7 +235,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <p style="color:var(--dim)">Hold a shortcut to change it, or pick one here.</p>
   <div class="grid" id="editlist" style="margin-top:8px"></div>
   <h2>Pointing</h2>
-  <p style="color:var(--dim)">Turn on Point and aim the top of the phone at the screen: the cursor follows until you turn it off. Press the big areas to click, or hold one and aim to drag. The strip at the side scrolls. If your aim drifts off, hold Pause, turn the phone back to a comfortable position and let go. Tap Pause to stop the cursor for longer.</p>
+  <p style="color:var(--dim)">Turn on Point and aim the top of the phone at the screen: the cursor follows until you turn it off. Press the big areas to click, or hold one and aim to drag. The strip scrolls. If your aim drifts off, hold Pause, turn the phone back to a comfortable position and let go. Tap Pause to stop the cursor for longer.</p>
   <h2>Trackpad gestures</h2>
   <p style="color:var(--dim)">Two-finger tap: right-click. Three-finger tap: middle click. Tap, then hold and slide: drag. Pinch: zoom. Three fingers sideways: switch apps, up: all windows, down: desktop. Four fingers sideways: switch desktops.</p>
   <div class="row"><button class="key" id="forget">Unpair this phone</button><button class="key" id="closeset" autofocus>Done</button></div>
@@ -229,7 +243,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
 
 <dialog id="edit"><h1></h1>
   <div class="kinds"><button data-kind="app">Open app</button><button data-kind="text">Type text</button><button data-kind="keys">Press keys</button></div>
-  <div data-for="app"><input type="text" id="appfind" placeholder="Search apps on the PC" aria-label="Search apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><div id="apps"></div></div>
+  <div data-for="app"><input type="text" id="appfind" placeholder="Search apps on the PC" aria-label="Search apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><div id="apps" class="pick"></div></div>
   <div data-for="text"><textarea id="snippet" rows="3" maxlength="1990" placeholder="Text to type on the PC, such as your email address" aria-label="Text to type"></textarea>
     <label class="set">Press Enter afterwards <input type="checkbox" id="thenenter"></label></div>
   <div data-for="keys"><div id="combo"></div><select id="combokey" aria-label="Key"></select></div>
@@ -244,6 +258,13 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <p style="color:var(--dim)">Phones only share motion with secure pages. Yours will warn that the connection isn't private, because your own PC made the certificate instead of a company. Check that the address starts with <b id="addr"></b>, then:</p>
   <p style="margin-top:10px"><b>iPhone:</b> Show Details, then visit this website.<br><b>Android:</b> Advanced, then Proceed.</p>
   <div class="row"><button class="key" id="nosecure">Cancel</button><button class="key" id="gosecure">Continue</button></div></dialog>
+
+<dialog id="sound" aria-labelledby="soundname">
+  <h1 id="soundname">Play the PC's sound through</h1>
+  <div id="outs" class="pick"></div>
+  <div role="alert"></div>
+  <div class="row"><button class="key" id="nosound">Close</button></div>
+</dialog>
 
 <div id="pair" hidden>
   <h1>Pair with your PC</h1>
@@ -282,7 +303,8 @@ const store = {
   set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('pp.' + k); } catch {} },
 };
-const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, stripLeft: false, tap: true, buzz: true }, store.get('cfg', {}));
+const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, strip: 'right', tap: true, buzz: true }, store.get('cfg', {}));
+if ('stripLeft' in cfg) { if (cfg.stripLeft) cfg.strip = 'left'; delete cfg.stripLeft; } // saved before there was a middle
 const buzz = (ms = 8) => { if (cfg.buzz && navigator.vibrate) navigator.vibrate(ms); };
 
 // The key stays in the address so "Add to Home Screen" keeps the phone paired.
@@ -346,9 +368,10 @@ function connect() {
       if (m.shortcuts) showQuick(m.shortcuts);
       serverPrefs = m.prefs;
       $('#pc').textContent = m.name; document.title = m.name; store.set('alt', m.alt);
-      setLive(true, 'Connected'); syncPrefs(serverPrefs); hideToast('down'); ping();
-    } else if (m.type === 'note') { if ($('#edit').open) $('#edit [role=alert]').textContent = m.text; else toast(m.text); }
+      setLive(true, 'Connected'); syncPrefs(serverPrefs); hideToast('down'); ping(); if (open === 'media') send('a', 'audio-get');
+    } else if (m.type === 'note') { const d = $('#edit[open],#sound[open]'); if (d) d.querySelector('[role=alert]').textContent = m.text; else toast(m.text); }
     else if (m.type === 'clip') gotClip(m.text);
+    else if (m.type === 'audio') gotOutputs(m);
     else if (m.type === 'apps') { apps = m.list; showApps(); }
     else if (m.type === 'shortcuts') { showQuick(m.list); $('#edit').close(); toast('Saved. Hold a shortcut to change it.'); }
   };
@@ -741,6 +764,33 @@ fill($('#media'), {
   Slides: [['Previous', 'pageup'], ['Start', 'f5'], ['Next', 'pagedown'], ['Black screen', 'b'], ['From here', 'shift+f5'], ['End', 'esc']],
 }, 'three');
 
+// ---- Where the PC's sound plays ----
+let outputs = null;
+const outButton = el('button', 'key'); outButton.id = 'output';
+$('#media').children[1].after(el('h2', '', 'Sound output'), outButton);
+function showOutputs() {
+  const on = outputs && outputs.find(o => o.on);
+  outButton.innerHTML = icon('volumeup');
+  outButton.append(el('span', '', on ? on.name : outputs ? 'None connected' : 'Choose an output'));
+  $('#outs').replaceChildren(...(outputs || []).map(o => {
+    const b = el('button', '', o.name); b.setAttribute('aria-pressed', o.on);
+    b.onclick = () => { buzz(); $('#sound [role=alert]').textContent = o.on || send('a', 'audio-set', o.id) ? '' : 'Not connected to the PC.'; if (o.on) $('#sound').close(); };
+    return b;
+  }));
+  if (!on && !(outputs || []).length) $('#outs').append(el('p', '', outputs ? 'The PC has no sound output connected.' : 'Getting the list from the PC…'));
+}
+function gotOutputs(m) {
+  outputs = m.list; showOutputs();
+  const on = outputs.find(o => o.on);
+  if (m.changed && on) { $('#sound').close(); toast('Sound now plays through ' + on.name); }
+}
+outButton.onclick = () => {
+  buzz(); $('#sound [role=alert]').textContent = send('a', 'audio-get') ? '' : 'Not connected to the PC.';
+  if (!$('#sound').open) $('#sound').showModal();
+};
+$('#nosound').onclick = () => $('#sound').close();
+showOutputs();
+
 // ---- Live typing ----
 // The phone keyboard edits this field; each change is sent as "delete n, type s".
 // Invisible characters at the front give Backspace something to delete.
@@ -781,6 +831,7 @@ function show(id) {
   if (id === '' && open === 'typing') id = back;
   open = id;
   if (id !== 'typing') store.set('tab', id);
+  if (id === 'media') send('a', 'audio-get'); // it may have changed on the PC
   $('#deck').hidden = !id;
   body.classList.toggle('closed', !id); body.classList.toggle('typing', id === 'typing');
   for (const [t] of TABS) $('#' + t).hidden = t !== id;
@@ -953,12 +1004,18 @@ function syncPrefs(p) {
   for (const k in cfg) if (k in p) cfg[k] = p[k];
   store.set('cfg', cfg); repaint.forEach(f => f());
 }
+function prefsChanged() { store.set('cfg', cfg); unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(savePrefs, 250); }
+function paintStrip() {
+  for (const b of $$('#stripside button')) { const on = b.dataset.side === cfg.strip; b.setAttribute('aria-pressed', on); body.classList.toggle('strip' + b.dataset.side, on); }
+}
+repaint.push(paintStrip); paintStrip();
+for (const b of $$('#stripside button')) b.onclick = () => { buzz(); cfg.strip = b.dataset.side; paintStrip(); prefsChanged(); };
 for (const i of $$('[data-set]')) {
   const k = i.dataset.set, box = i.type === 'checkbox', out = i.parentElement.querySelector('output');
-  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; body.classList.toggle('stripleft', cfg.stripLeft); };
+  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; };
   const fill = () => { box ? i.checked = cfg[k] : i.value = cfg[k]; paint(); };
   repaint.push(fill); fill();
-  i.oninput = () => { cfg[k] = box ? i.checked : +i.value; store.set('cfg', cfg); paint(); unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(savePrefs, 250); };
+  i.oninput = () => { cfg[k] = box ? i.checked : +i.value; paint(); prefsChanged(); };
 }
 $('#forget').onclick = () => { $('#settings').close(); store.del('key'); key = ''; history.replaceState(null, '', '/?'); if (ws) { ws.onclose = null; ws.close(); } setLive(false, 'Not paired'); askPair(); };
 

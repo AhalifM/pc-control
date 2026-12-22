@@ -14,3 +14,23 @@ func TestAbsoluteLandsOnTheSamePixel(t *testing.T) {
 		}
 	}
 }
+
+func TestSoundOutputsRead(t *testing.T) {
+	list, err := soundOutputs()
+	if err != nil {
+		t.Skip("no sound service here:", err)
+	}
+	on := 0
+	for _, o := range list {
+		if o.ID == "" || o.Name == "" || o.Name == "Unnamed output" {
+			t.Errorf("%+v", o)
+		}
+		if o.On {
+			on++
+		}
+		t.Log(o.On, o.Name)
+	}
+	if len(list) > 0 && on != 1 {
+		t.Errorf("%d of %d are on", on, len(list))
+	}
+}

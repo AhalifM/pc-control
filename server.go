@@ -52,12 +52,16 @@ type server struct {
 
 	findApps func() ([]app, error)
 	openApp  func(id string) error
+
+	outputs   func() ([]output, error)
+	useOutput func(id string) error
 }
 
 func newServer(cfg *config, inj injector) *server {
 	s := &server{cfg: cfg, inj: inj, pin: newPIN(), clients: map[*session]string{},
 		links: map[string]*session{}, linkIdle: phoneIdle,
-		findApps: installedApps, openApp: openApp}
+		findApps: installedApps, openApp: openApp,
+		outputs: soundOutputs, useOutput: useSoundOutput}
 	s.glide = glider{inj: inj, mu: &s.inputMu, spread: glideSpread}
 	return s
 }

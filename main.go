@@ -59,6 +59,9 @@ func loadConfig(path string) (*config, error) {
 	if c.Port < 1024 || c.Port > 65535 {
 		c.Port = defaultPort
 	}
+	if c.Prefs != nil {
+		c.Prefs.tidy()
+	}
 	return c, c.save()
 }
 

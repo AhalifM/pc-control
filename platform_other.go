@@ -29,6 +29,8 @@ func clipboardSet(string) error             { return errWindowsOnly }
 func openURL(string) error                  { return nil }
 func installedApps() ([]app, error)         { return []app{{"demo", "Demo app"}}, nil }
 func openApp(id string) error               { fmt.Println("open", id); return nil }
+func soundOutputs() ([]output, error)       { return []output{{"demo", "Demo speakers", true}}, nil }
+func useSoundOutput(id string) error        { fmt.Println("output", id); return nil }
 func power(string) error                    { return errWindowsOnly }
 func allowFirewall(int) error               { return errWindowsOnly }
 func autostartEnabled() bool                { return false }

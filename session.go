@@ -255,6 +255,18 @@ func (c *session) action(name, arg string) {
 			}
 			c.send(map[string]any{"type": "apps", "list": list})
 		}()
+	case "audio-get", "audio-set":
+		go func() { // a Bluetooth speaker can be slow to answer
+			var err error
+			if name == "audio-get" {
+				err = c.srv.sendOutputs(c, false)
+			} else {
+				err = c.srv.setOutput(c, arg)
+			}
+			if err != nil {
+				c.note(err.Error())
+			}
+		}()
 	case "prefs-set":
 		err = c.srv.cfg.setPrefs(arg)
 	case "shortcut-set":
