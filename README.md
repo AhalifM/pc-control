@@ -22,7 +22,7 @@ PhonePad sits in the system tray. Right-click the icon to show the code again, s
 | Three fingers sideways / up / down | Switch apps / all windows / desktop |
 | Four fingers sideways | Switch desktops |
 
-The strip on the right scrolls with one finger. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
+The strip on the right scrolls with one finger; the phone page's settings can move it to the left. Ctrl, Shift, Alt and Win apply to the next key or click; tap twice to lock them.
 
 ## Point
 

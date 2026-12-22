@@ -30,6 +30,7 @@ type config struct {
 	Port  int    `json:"port"`
 
 	Shortcuts [shortcutSlots]shortcut `json:"shortcuts"`
+	Prefs     *prefs                  `json:"prefs,omitempty"`
 
 	mu   sync.Mutex
 	path string

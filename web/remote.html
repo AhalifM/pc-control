@@ -55,6 +55,7 @@ header button{width:44px;height:44px;display:grid;place-items:center;color:var(-
 #said{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--cap);color:var(--cap-text);border-radius:99px;padding:5px 13px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #said.show{opacity:1}
 #strip{width:38px;border-radius:14px;background:var(--well);touch-action:none;position:relative;overflow:hidden}
+.stripleft #strip{order:-1}
 #strip i{position:absolute;inset:-20px 11px;background:repeating-linear-gradient(var(--pad-edge) 0 2px,transparent 2px 12px)}
 
 #zones{flex:1;display:none;gap:var(--gap);min-width:0}
@@ -212,6 +213,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <label class="set">Aiming speed <output></output><input type="range" data-set="aim" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Aiming steadiness <output></output><input type="range" data-set="steady" min="0.4" max="2.5" step="0.1"></label>
   <label class="set">Scroll speed <output></output><input type="range" data-set="scroll" min="0.4" max="2.5" step="0.1"></label>
+  <label class="set">Scroll strip on the left <input type="checkbox" data-set="stripLeft"></label>
   <label class="set">Page follows your fingers <input type="checkbox" data-set="natural"></label>
   <label class="set">Tap to click <input type="checkbox" data-set="tap"></label>
   <label class="set" id="buzzrow">Vibrate on tap <input type="checkbox" data-set="buzz"></label>
@@ -219,7 +221,7 @@ label.set output{color:var(--dim);font-variant-numeric:tabular-nums}
   <p style="color:var(--dim)">Hold a shortcut to change it, or pick one here.</p>
   <div class="grid" id="editlist" style="margin-top:8px"></div>
   <h2>Pointing</h2>
-  <p style="color:var(--dim)">Turn on Point and aim the top of the phone at the screen: the cursor follows until you turn it off. Press the big areas to click, or hold one and aim to drag. The strip on the right scrolls. If your aim drifts off, hold Pause, turn the phone back to a comfortable position and let go. Tap Pause to stop the cursor for longer.</p>
+  <p style="color:var(--dim)">Turn on Point and aim the top of the phone at the screen: the cursor follows until you turn it off. Press the big areas to click, or hold one and aim to drag. The strip at the side scrolls. If your aim drifts off, hold Pause, turn the phone back to a comfortable position and let go. Tap Pause to stop the cursor for longer.</p>
   <h2>Trackpad gestures</h2>
   <p style="color:var(--dim)">Two-finger tap: right-click. Three-finger tap: middle click. Tap, then hold and slide: drag. Pinch: zoom. Three fingers sideways: switch apps, up: all windows, down: desktop. Four fingers sideways: switch desktops.</p>
   <div class="row"><button class="key" id="forget">Unpair this phone</button><button class="key" id="closeset" autofocus>Done</button></div>
@@ -280,7 +282,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('pp.' + k); } catch {} },
 };
-const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, tap: true, buzz: true }, store.get('cfg', {}));
+const cfg = Object.assign({ speed: 1, aim: 1, steady: 1, scroll: 1, natural: true, stripLeft: false, tap: true, buzz: true }, store.get('cfg', {}));
 const buzz = (ms = 8) => { if (cfg.buzz && navigator.vibrate) navigator.vibrate(ms); };
 
 // The key stays in the address so "Add to Home Screen" keeps the phone paired.
@@ -314,6 +316,7 @@ class RequestSocket {
     this.pump();
   }
 }
+let serverPrefs = null;
 let byRequest = SECURE && store.get('byRequest', false), pcWidth = 1920;
 
 function send(...msg) { if (live && ws.readyState === 1) { ws.send(JSON.stringify(msg)); return true; } return false; }
@@ -341,8 +344,9 @@ function connect() {
       clearTimeout(giveUp); tries = 0; lastPong = performance.now(); met = true;
       pcWidth = m.width || 1920; if (SECURE) store.set('byRequest', byRequest);
       if (m.shortcuts) showQuick(m.shortcuts);
+      serverPrefs = m.prefs;
       $('#pc').textContent = m.name; document.title = m.name; store.set('alt', m.alt);
-      setLive(true, 'Connected'); hideToast('down'); ping();
+      setLive(true, 'Connected'); syncPrefs(serverPrefs); hideToast('down'); ping();
     } else if (m.type === 'note') { if ($('#edit').open) $('#edit [role=alert]').textContent = m.text; else toast(m.text); }
     else if (m.type === 'clip') gotClip(m.text);
     else if (m.type === 'apps') { apps = m.list; showApps(); }
@@ -663,7 +667,7 @@ async function startPointing() {
 $('#aim').innerHTML = icon('aim') + 'Point';
 $('#aim').onclick = () => { buzz(); pointing ? setPointing(false) : startPointing(); };
 $('#nosecure').onclick = () => $('#secure').close();
-$('#gosecure').onclick = () => { location.href = 'https://' + location.host + '/?k=' + key + '#point'; };
+$('#gosecure').onclick = () => { savePrefs(); location.href = 'https://' + location.host + '/?k=' + key + '#point'; };
 if (cameToPoint) toast('Secure page ready.', { action: 'Start pointing', run: startPointing, stay: true });
 
 const strip = $('#strip');
@@ -938,11 +942,23 @@ $('#closeset').onclick = () => $('#settings').close();
 $('#buzzrow').hidden = !navigator.vibrate;
 // Not the editor: lifting the finger that held a shortcut would close it.
 for (const d of $$('dialog:not(#edit)')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+// The PC keeps the settings, because the phone stores them separately for the
+// plain page, the secure page and the home screen.
+let unsaved = false, saveTimer = 0;
+const repaint = [];
+function savePrefs() { clearTimeout(saveTimer); if (unsaved && send('a', 'prefs-set', JSON.stringify(cfg))) unsaved = false; }
+function syncPrefs(p) {
+  if (unsaved || (!p && store.get('cfg', null))) { unsaved = true; savePrefs(); return; } // changed here while offline, or from before the PC kept them
+  if (!p) return;
+  for (const k in cfg) if (k in p) cfg[k] = p[k];
+  store.set('cfg', cfg); repaint.forEach(f => f());
+}
 for (const i of $$('[data-set]')) {
   const k = i.dataset.set, box = i.type === 'checkbox', out = i.parentElement.querySelector('output');
-  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; };
-  box ? i.checked = cfg[k] : i.value = cfg[k]; paint();
-  i.oninput = () => { cfg[k] = box ? i.checked : +i.value; store.set('cfg', cfg); paint(); };
+  const paint = () => { if (out) out.textContent = Math.round(cfg[k] * 100) + '%'; body.classList.toggle('stripleft', cfg.stripLeft); };
+  const fill = () => { box ? i.checked = cfg[k] : i.value = cfg[k]; paint(); };
+  repaint.push(fill); fill();
+  i.oninput = () => { cfg[k] = box ? i.checked : +i.value; store.set('cfg', cfg); paint(); unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(savePrefs, 250); };
 }
 $('#forget').onclick = () => { $('#settings').close(); store.del('key'); key = ''; history.replaceState(null, '', '/?'); if (ws) { ws.onclose = null; ws.close(); } setLive(false, 'Not paired'); askPair(); };
 

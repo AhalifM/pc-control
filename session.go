@@ -69,8 +69,8 @@ func (c *session) takeOutbox() []any {
 func (c *session) hello() {
 	name, _ := os.Hostname()
 	c.send(map[string]any{"type": "hello", "name": name, "width": c.srv.inj.Width(),
-		"shortcuts": c.srv.cfg.shortcuts(),
-		"alt":       fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
+		"shortcuts": c.srv.cfg.shortcuts(), "prefs": c.srv.cfg.prefs(),
+		"alt": fmt.Sprintf("%s:%d", localName(), c.srv.cfg.Port)})
 }
 
 func (c *session) reject() {
@@ -255,6 +255,8 @@ func (c *session) action(name, arg string) {
 			}
 			c.send(map[string]any{"type": "apps", "list": list})
 		}()
+	case "prefs-set":
+		err = c.srv.cfg.setPrefs(arg)
 	case "shortcut-set":
 		if err = c.srv.setShortcut(arg); err == nil {
 			c.send(map[string]any{"type": "shortcuts", "list": c.srv.cfg.shortcuts()})
